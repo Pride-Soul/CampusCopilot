@@ -1,4 +1,4 @@
-# LifeOS（CampusCopilot）项目规则（TRAE 自动读取）
+# CampusCopilot 项目规则（TRAE 自动读取）
 
 > 生成或修改任何文件前，必须先阅读并严格遵守仓库根目录下的 `SPEC.md`。
 

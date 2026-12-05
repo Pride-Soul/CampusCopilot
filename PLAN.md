@@ -1,4 +1,4 @@
-# LifeOS（Life Copilot）黑客松作战手册 v2
+# CampusCopilot 黑客松作战手册 v2
 
 > TRAE on Campus @ 华中农业大学 · AI Coding Hackathon · 12 月 6 日（周日）13:00–20:00 · 四教 A205 / A206
 >
@@ -167,7 +167,7 @@
 4. **浮点数**：`15.5 + 3.2 = 18.700000000000003`，后端 `increment` 统一保留两位小数。
 5. **Windows 防火墙**：第一次运行 Node 会弹窗，**专用网络和公用网络都勾选允许**；连手机热点时 Windows 常把网络识别成「公用」，不勾选手机就打不开页面。
 6. **VPN / 代理（Clash 等 TUN 模式）**：会抢走网卡导致局域网互访失败，比赛期间全部关掉。国产模型 API 不需要代理。
-7. **路径里有中文或空格**：仓库放到 `D:\lifeos` 或 `~/lifeos` 这种纯英文短路径。
+7. **路径里有中文或空格**：仓库放到 `D:\CampusCopilot` 或 `~/CampusCopilot` 这种纯英文短路径。
 8. **Windows PowerShell 不支持 `&&`**：命令一行一条地敲，手册里的命令都按这个写法。
 9. **运行时文件不要放进 `web/`**：放进去会触发 Vite 不停整页刷新。`store.json` 在 `server/data/`，AI 生成的插件在 `plugins/generated/`。
 10. **同一个 TRAE 对话聊太久会变笨**：每个任务开新对话，开头 `#SPEC.md` + 自己要改的文件。
@@ -179,7 +179,7 @@
 **每个文件只有一个负责人**。「骨架桩」是 A 在 14:15 生成的空壳文件（只有导出名和占位内容），让 B 的 `App.tsx`、A 的 `server/index.ts` 一开始就能引用 D 的模块，D 之后只往桩里填实现，不用改别人的文件。
 
 ```text
-lifeos-hackathon/
+CampusCopilot/
 ├── PLAN.md  SPEC.md  TRAE_PROMPTS.md       [A] 文档（赛前已放入）
 ├── .trae/rules/project_rules.md            [A] TRAE 项目规则（赛前已放入）
 ├── package.json  tsconfig.json             [A] 唯一依赖清单，其他人不许改
@@ -270,7 +270,7 @@ lifeos-hackathon/
 
 | 时间 | 任务 | 验收标准 |
 | :--- | :--- | :--- |
-| 14:15–14:35 | 用 TRAE 按 SPEC 生成骨架（依赖、类型、空路由、前端空页面、D 的骨架桩），`npm install`，跑通后推送，打 `v0.1-skeleton` | 别人 clone 下来 `npm run dev` 能看到「LifeOS 骨架」页面，`/api/health` 返回 `{ok:true}` |
+| 14:15–14:35 | 用 TRAE 按 SPEC 生成骨架（依赖、类型、空路由、前端空页面、D 的骨架桩），`npm install`，跑通后推送，打 `v0.1-skeleton` | 别人 clone 下来 `npm run dev` 能看到「CampusCopilot 骨架」页面，`/api/health` 返回 `{ok:true}` |
 | 14:35–15:00 | `registry.ts`：扫描 `plugins/`、`plugins/generated/`、`presets/`，`validatePlugin` 返回中文错误列表；`GET /api/plugins` | C 故意写错一个字段，`errors` 里能看到中文提示，服务器不崩 |
 | 15:00–15:20 | `mutation.ts`（4 种操作 + `$params/$now/$today/$pick`）+ `store.ts` + `GET /api/state` + `POST /actions` | curl 调一次 `addWater`，`store.json` 中 `todayMl` +250 |
 | 15:20–15:40 | `bus.ts`：SSE、`?device=` 在线统计、`toast` 事件、`emits → subscriptions` 分发 | 两个浏览器窗口开着，curl 调动作，两个窗口同时收到 `state` |
@@ -469,7 +469,7 @@ git checkout v0.5-safe
 | 时间 | 画面 | 讲什么（要点） | 操作口令 |
 | :--- | :--- | :--- | :--- |
 | 0:00–0:20 | PPT 痛点页 | 课表在「老狮山有你」，成绩在教务系统，记账、喝水又是别的 App。每个入口都是固定的，数据互不相通 | — |
-| 0:20–0:35 | PPT 一句话产品 | LifeOS：一个可以自由拼装的生活主页，一切皆插件，一切相连，AI 帮你造插件，所有设备同步 | 切到系统 |
+| 0:20–0:35 | PPT 一句话产品 | CampusCopilot：一个可以自由拼装的生活主页，一切皆插件，一切相连，AI 帮你造插件，所有设备同步 | 切到系统 |
 | 0:35–0:55 | 瞬间 1 | 这是我的极简主页。我是华农学生，一键换成「华农学霸日常」。注意看手机和手表也换了 | A：点预设 |
 | 0:55–1:15 | 瞬间 2 | 刚喝了一杯水，在手机上点一下，大屏上立刻同步，还会告诉你来自哪台设备 | B：点手机快捷栏 |
 | 1:15–1:30 | 瞬间 3 | 插件之间能对话：课表插件说下课了，饮水插件就提醒我喝水，三台设备一起收到 | A：点「模拟下课」 |
@@ -486,7 +486,7 @@ git checkout v0.5-safe
 
 ### 8.3 PPT 大纲（C 负责，8–10 页，配色用 M3 主题色）
 
-1. 封面：LifeOS + 宣传语 + 队名 + 4 人分工
+1. 封面：CampusCopilot + 宣传语 + 队名 + 4 人分工
 2. 痛点：华农学生手机上的 N 个入口（截图拼图）
 3. 一句话产品 + 四大理念（4 个图标卡片）
 4. 架构图：插件 JSON → 运行时 → 事件总线 / 状态 → SSE → 电脑 / 手机 / 手表；AI 读写所有插件
@@ -503,7 +503,7 @@ git checkout v0.5-safe
 | :--- | :--- |
 | AI 生成的插件安全吗？ | 生成的是声明式 JSON，只能使用 6 种积木和 4 种数据操作，不执行任何代码；上线前经过结构校验，不合格会自动重试或拒绝 |
 | 华农数据是真的吗？ | 现场为了稳定使用与真实字段结构一致的模拟数据；数据层封装在 `hzau-core` 底座里，获得授权后替换数据源即可，上层插件不用改 |
-| 和「老狮山有你」/ 微信小程序有什么区别？ | 它们入口固定、数据各自独立；LifeOS 的主页由用户自己拼装，插件之间数据互通，AI 可以跨插件操作，还能现场造新插件 |
+| 和「老狮山有你」/ 微信小程序有什么区别？ | 它们入口固定、数据各自独立；CampusCopilot 的主页由用户自己拼装，插件之间数据互通，AI 可以跨插件操作，还能现场造新插件 |
 | 手表是真的手表吗？ | 现场是网页模拟的圆形表盘，运行在另一台手机上，走同一套接口；架构上数据层和设备层是分开的，做原生 Wear OS 只需要新写一个展示层 |
 | 怎么推广到其他学校？ | 每个学校写一个自己的底座（如 `whu-core`），课表、成绩插件只依赖底座的字段结构，直接复用 |
 | 用了什么模型？换模型麻烦吗？ | 任何 OpenAI 兼容接口，改 `.env` 即可切换；我们让模型输出固定 JSON 格式，不依赖某一家的函数调用 |
@@ -527,7 +527,7 @@ git checkout v0.5-safe
 npm config set registry https://registry.npmmirror.com
 ```
 
-- [ ] clone 文档仓库到纯英文短路径（如 `D:\lifeos`），用 TRAE 打开，问一句「请复述本项目的规则」，确认 `.trae/rules/project_rules.md` 生效
+- [ ] clone 文档仓库到纯英文短路径（如 `D:\CampusCopilot`），用 TRAE 打开，问一句「请复述本项目的规则」，确认 `.trae/rules/project_rules.md` 生效
 - [ ] **预热 npm 缓存**（不是写代码，只是提前下载依赖，明天安装只需几秒）：新建一个临时文件夹，把 `SPEC.md` 第 2 节的 `package.json` 复制进去，运行 `npm install`，然后删掉这个临时文件夹
 - [ ] Windows：在「设置 → 网络」里把常用网络设为「专用」；准备好关闭 VPN / Clash 的方法
 - [ ] 电脑、手机、充电宝充满电

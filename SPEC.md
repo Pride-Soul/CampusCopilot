@@ -1,11 +1,11 @@
-# LifeOS 技术契约 SPEC v1.1
+# CampusCopilot 技术契约 SPEC v1.1
 
 > 本文件是 4 人并行开发的唯一契约。TRAE 生成任何代码前必须先读本文件。
 > 只有 A（平台核心）可以修改本文件；修改后版本号 +0.1，并在群里通知。
 
 ## 1. 项目一句话
 
-LifeOS 是插件化的个人生活主页：每个功能是一份声明式 JSON 插件；后端负责加载插件、保存数据、执行动作、广播实时状态；前端把插件 JSON 渲染成 Material 3 Expressive 卡片，在电脑、手机、手表三种视图中实时同步；AI 可以读取所有插件数据、调用插件动作，并用一句话生成新插件 JSON。
+CampusCopilot 是插件化的个人生活主页：每个功能是一份声明式 JSON 插件；后端负责加载插件、保存数据、执行动作、广播实时状态；前端把插件 JSON 渲染成 Material 3 Expressive 卡片，在电脑、手机、手表三种视图中实时同步；AI 可以读取所有插件数据、调用插件动作，并用一句话生成新插件 JSON。
 
 **硬约束**
 
@@ -23,7 +23,7 @@ LifeOS 是插件化的个人生活主页：每个功能是一份声明式 JSON �
 
 ```json
 {
-  "name": "lifeos-hackathon",
+  "name": "campus-copilot",
   "private": true,
   "type": "module",
   "scripts": {
@@ -767,7 +767,7 @@ B 在 `App.tsx` 中用 `React.lazy(() => import(...))` + `<Suspense>` + `ErrorBo
 
 ### 11.5 看板与顶栏（B 负责）
 
-- 顶栏：Logo「LifeOS」+ 预设分段按钮 + 「添加卡片」+ 「手机扫码」+ 「AI Copilot」+ 在线状态（绿色圆点 +「3 台设备在线 💻📱⌚」，数量来自 `presence`）+ 隐藏的「重置演示数据」（长按 Logo 2 秒或 URL 带 `?admin`）。
+- 顶栏：Logo「CampusCopilot」+ 预设分段按钮 + 「添加卡片」+ 「手机扫码」+ 「AI Copilot」+ 在线状态（绿色圆点 +「3 台设备在线 💻📱⌚」，数量来自 `presence`）+ 隐藏的「重置演示数据」（长按 Logo 2 秒或 URL 带 `?admin`）。
 - 网格：宽度 ≥ 1200px 4 列，≥ 768px 2 列，手机 1 列（忽略 size）。`2x1` 占 2 列，`2x2` 占 2 列 2 行。
 - 卡片顺序 = `state.layout.cards`；不存在的 id 跳过。
 - 「添加卡片」弹出底部面板，列出不在看板上的插件；卡片右上角 ✕ 移除。

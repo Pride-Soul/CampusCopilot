@@ -14,20 +14,20 @@
 ### A0 骨架（14:15，目标 20 分钟内推送）
 
 ```text
-【目标】按 SPEC.md 搭建 LifeOS 可运行骨架，让所有成员拉下来就能 npm run dev。
+【目标】按 SPEC.md 搭建 CampusCopilot 可运行骨架，让所有成员拉下来就能 npm run dev。
 【只新建】
 - package.json、tsconfig.json、.env.example、.gitignore：与 SPEC 第 2 节内容完全一致
 - shared/types.ts：与 SPEC 第 4 节完全一致
 - server/index.ts：import 'dotenv/config'；express.json()；GET /api/health 返回 {ok:true}；按 SPEC 9.4 动态导入 ./ai/router；监听 process.env.PORT||3001 并打印地址
 - server/ai/router.ts：骨架桩，见 SPEC 第 3 节
-- web/index.html（lang="zh-CN"，标题 LifeOS，挂载 /src/main.tsx）、web/vite.config.ts（与 SPEC 2.2 完全一致）
+- web/index.html（lang="zh-CN"，标题 CampusCopilot，挂载 /src/main.tsx）、web/vite.config.ts（与 SPEC 2.2 完全一致）
 - web/src/main.tsx、web/src/index.css（与 SPEC 2.2 一致）、web/src/styles/m3-theme.css（只写一行注释「由 B 填写」）
-- web/src/App.tsx：居中显示「LifeOS 骨架」以及 /api/health 的结果
+- web/src/App.tsx：居中显示「CampusCopilot 骨架」以及 /api/health 的结果
 - web/src/api/client.ts：按 SPEC 11.1、11.2 完整实现 DEVICE、LiveProvider、useLive 及全部请求函数（含 SSE 断线 5 秒后 2 秒轮询降级）
 - web/src/ai/AiCopilotDrawer.tsx、web/src/devices/WatchView.tsx、web/src/devices/MobileSyncModal.tsx、web/src/devices/MobileQuickBar.tsx：按 SPEC 11.4 的 props 导出默认组件，只渲染「待实现：组件名」
 - 空目录占位：plugins/generated/.gitkeep 不要建（它被忽略），建 plugins/.gitkeep、presets/.gitkeep、docs/.gitkeep、server/data/.gitkeep
 【契约】SPEC 第 2、3、4、9.4、11.1、11.2、11.4 节
-【验收】我执行 npm install 后 npm run dev，浏览器打开 http://localhost:5173 看到「LifeOS 骨架」和 {ok:true}
+【验收】我执行 npm install 后 npm run dev，浏览器打开 http://localhost:5173 看到「CampusCopilot 骨架」和 {ok:true}
 【禁止】不要运行 npm run dev；不要创建 SPEC 未提到的文件；不要实现业务逻辑
 ```
 
@@ -367,7 +367,7 @@ curl -X POST http://localhost:3001/api/reset
 新建 `server/ai/prompts/chat.md`，内容先用下面的初稿：
 
 ```markdown
-你是 LifeOS 的生活助手「Life Copilot」，运行在一个插件化的个人生活主页里。
+你是 CampusCopilot 的生活助手，运行在一个插件化的个人生活主页里。
 你能看到用户看板上每个插件的数据，并可以调用插件的动作帮用户完成操作。
 
 ## 输出格式
@@ -391,10 +391,10 @@ curl -X POST http://localhost:3001/api/reset
 新建 `server/ai/prompts/generate.md`，用 TRAE 生成：
 
 ```text
-【目标】写 LifeOS「一句话生成插件」的系统提示词。
+【目标】写 CampusCopilot「一句话生成插件」的系统提示词。
 【只新建】server/ai/prompts/generate.md
 【内容要求】
-1. 角色：你是 LifeOS 插件生成器，根据用户一句话需求生成一个声明式插件 JSON，插件只能由 JSON 描述，不能包含代码。
+1. 角色：你是 CampusCopilot 插件生成器，根据用户一句话需求生成一个声明式插件 JSON，插件只能由 JSON 描述，不能包含代码。
 2. 输出：只输出一个 JSON 对象，不要解释，不要代码块。
 3. 把 SPEC 第 4 节 PluginDef / ActionDef / Block 的字段说明、第 5.3 节表达式、第 5.4 节 4 种 mutation、第 5.5 节 6 种积木，改写成简洁的中文说明（不要贴 TypeScript 代码）。
 4. 设计要求：
