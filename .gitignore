@@ -1,0 +1,6 @@
+node_modules/
+.env
+server/data/store.json
+plugins/generated/
+dist/
+.DS_Store
