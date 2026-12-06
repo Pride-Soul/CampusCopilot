@@ -12,4 +12,11 @@ export default defineConfig({
     fs: { allow: ['..'] },
     proxy: { '/api': { target: 'http://localhost:3001', changeOrigin: true } },
   },
+  // 生产构建的单端口预览：手机/手表只访问 4173，/api 仍代理到 3001
+  preview: {
+    host: '0.0.0.0',
+    port: 4173,
+    strictPort: true,
+    proxy: { '/api': { target: 'http://localhost:3001', changeOrigin: true } },
+  },
 });

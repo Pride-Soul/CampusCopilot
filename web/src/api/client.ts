@@ -8,9 +8,15 @@ import { createContext, createElement, useContext, useEffect, useRef, useState, 
 import type { ActivityItem, AppState, ChatResponse, GenerateResponse, PluginsPayload, Presence } from '../../../shared/types';
 
 const view = new URLSearchParams(window.location.search).get('view');
+const coarse = window.matchMedia('(pointer: coarse)').matches;
 
+// 横屏手机上 innerWidth 会超过 768；用粗指针 + 1024 内再兜一层，平板仍保持 pc 布局
 export const DEVICE: 'pc' | 'mobile' | 'watch' =
-  view === 'watch' ? 'watch' : view === 'mobile' || window.innerWidth < 768 ? 'mobile' : 'pc';
+  view === 'watch'
+    ? 'watch'
+    : view === 'mobile' || window.innerWidth < 768 || (coarse && window.innerWidth < 1024)
+      ? 'mobile'
+      : 'pc';
 
 async function getJson<T>(url: string): Promise<T> {
   const r = await fetch(url);

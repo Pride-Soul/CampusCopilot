@@ -1,0 +1,24 @@
+{
+  "id": "campus-sports",
+  "version": "1.0.0",
+  "type": "plugin",
+  "name": "体育锻炼",
+  "description": "体育课成绩与环湖跑次数",
+  "icon": "directions_run",
+  "themeColor": "primary",
+  "dependsOn": ["campus"],
+  "initialData": {},
+  "views": {
+    "card": {
+      "size": "2x1",
+      "blocks": [
+        { "type": "metric", "label": "{{campus.sportsCourse}}", "value": "{{campus.sportsScore}}",
+          "sub": "环湖跑 {{campus.runningCount}}/{{campus.runningTarget}} 次" },
+        { "type": "progress", "current": "{{campus.runningCount}}", "max": "{{campus.runningTarget}}", "label": "课外锻炼" },
+        { "type": "list", "source": "campus.sportsItems", "titleField": "name",
+          "subField": "result", "badgeField": "score", "limit": 3 }
+      ]
+    },
+    "wear": { "summary": "跑步 {{campus.runningCount}}/{{campus.runningTarget}}" }
+  }
+}
