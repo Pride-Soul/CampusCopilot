@@ -11,14 +11,16 @@ import { basename, join, resolve } from 'node:path';
 const ROOT = process.cwd();
 const DIRS = ['plugins', 'plugins/generated'];
 const ACTION_KEYS = ['set', 'increment', 'append', 'toggleItem'];
-const BLOCK_TYPES = ['metric', 'progress', 'list', 'form', 'chart', 'action_button'];
+const BLOCK_TYPES = ['metric', 'countdown', 'progress', 'list', 'form', 'chart', 'action_button', 'sketch'];
 const REQUIRED = {
   metric: ['label', 'value'],
+  countdown: ['minutes'],
   progress: ['current', 'max'],
   list: ['source'],
   form: ['action', 'fields'],
   chart: ['source', 'xField', 'yField'],
   action_button: ['action', 'label'],
+  sketch: ['action'],
 };
 const FORM_INPUTS = ['text', 'number', 'date', 'select'];
 // 适配器运行时才生成的字段（校验时 initialData 里没有）
@@ -189,7 +191,7 @@ function validate(def, ctx, file) {
         const at = `views.card.blocks[${i}]`;
         if (!isObj(b)) { push(`${at} 必须是对象`); return; }
         if (!BLOCK_TYPES.includes(b.type)) {
-          push(`${at}.type "${b.type}" 不是 6 种积木之一`);
+          push(`${at}.type "${b.type}" 不是已支持的积木类型`);
           return;
         }
         for (const f of REQUIRED[b.type]) {
@@ -226,8 +228,10 @@ function validate(def, ctx, file) {
 
     const quick = def.views && def.views.mobile && def.views.mobile.quickAction;
     const primary = def.views && def.views.wear && def.views.wear.primaryAction;
+    const compose = def.views && def.views.wear && def.views.wear.composeAction;
     if (typeof quick === 'string' && !actionNames.has(quick)) push(`views.mobile.quickAction "${quick}" 未在 actions 中定义`);
     if (typeof primary === 'string' && !actionNames.has(primary)) push(`views.wear.primaryAction "${primary}" 未在 actions 中定义`);
+    if (typeof compose === 'string' && !actionNames.has(compose)) push(`views.wear.composeAction "${compose}" 未在 actions 中定义`);
 
     const dataCtx = buildDataContext(def, ctx);
     const templates = [];

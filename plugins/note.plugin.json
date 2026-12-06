@@ -1,0 +1,69 @@
+{
+  "id": "note",
+  "version": "1.0.0",
+  "type": "plugin",
+  "name": "随手笔记",
+  "description": "插入图片、用笔刷圈画批注，支持多页笔记；手表端可打字记录",
+  "icon": "edit_note",
+  "themeColor": "secondary",
+  "dependsOn": [],
+  "initialData": {
+    "pages": "[{\"id\":\"p1\",\"title\":\"第 1 页\",\"image\":\"\",\"strokes\":\"[]\"}]",
+    "current": "p1",
+    "image": "",
+    "strokes": "[]",
+    "texts": [],
+    "updatedAt": ""
+  },
+  "actions": [
+    {
+      "name": "saveNote",
+      "label": "保存笔记",
+      "description": "保存当前页的图片、笔迹和页面列表，只由画布自动提交，AI 不要调用",
+      "params": {
+        "pages": { "type": "string", "default": "[]", "label": "页面列表" },
+        "current": { "type": "string", "default": "", "label": "当前页" },
+        "image": { "type": "string", "default": "", "label": "图片" },
+        "strokes": { "type": "string", "default": "[]", "label": "笔迹" }
+      },
+      "mutation": {
+        "set": {
+          "pages": "$params.pages",
+          "current": "$params.current",
+          "image": "$params.image",
+          "strokes": "$params.strokes",
+          "updatedAt": "$now"
+        }
+      }
+    },
+    {
+      "name": "addText",
+      "label": "记一条",
+      "description": "新增一条纯文字笔记，手表端打字用",
+      "params": {
+        "text": { "type": "string", "label": "内容" }
+      },
+      "mutation": {
+        "append": { "texts": { "text": "$params.text", "time": "$now" } }
+      }
+    }
+  ],
+  "views": {
+    "card": {
+      "size": "2x2",
+      "blocks": [
+        { "type": "sketch", "action": "saveNote" },
+        {
+          "type": "list",
+          "source": "texts",
+          "titleField": "text",
+          "subField": "time",
+          "reverse": true,
+          "limit": 2,
+          "emptyText": "手表上打的字会出现在这里"
+        }
+      ]
+    },
+    "wear": { "summary": "随手笔记", "composeAction": "addText" }
+  }
+}

@@ -8,7 +8,7 @@ import { withComputed } from '../shared/computed';
 type LoadError = { file: string; errors: string[] };
 
 const ID_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const BLOCK_TYPES = ['metric', 'countdown', 'progress', 'list', 'form', 'chart', 'action_button'];
+const BLOCK_TYPES = ['metric', 'countdown', 'progress', 'list', 'form', 'chart', 'action_button', 'sketch'];
 const MUTATION_KEYS = ['set', 'increment', 'append', 'update', 'toggleItem', 'remove'];
 const RESET_EVERY = ['day', 'week', 'month'];
 const LEGACY_VALUE = /^\$(params\.|data\.|pick\.|now$|today$|nowMs$)/;
@@ -239,6 +239,9 @@ function checkBlock(
       checkAction(block.action, 'action');
       if (!nonEmpty(block.label)) errs.push(`${at}（action_button）缺少 label`);
       break;
+    case 'sketch':
+      checkAction(block.action, 'action');
+      break;
   }
   checkTemplates(at, block, new Set(Object.keys(ctx)), errs);
 }
@@ -404,6 +407,10 @@ export function validatePlugin(def: unknown): string[] {
     const primary = def.views?.wear?.primaryAction;
     if (primary !== undefined && !actionNames.has(primary)) {
       errs.push(`views.wear.primaryAction "${String(primary)}" 未在 actions 中定义`);
+    }
+    const compose = def.views?.wear?.composeAction;
+    if (compose !== undefined && !actionNames.has(compose)) {
+      errs.push(`views.wear.composeAction "${String(compose)}" 未在 actions 中定义`);
     }
     if (def.views?.wear && !nonEmpty(def.views.wear.summary)) {
       errs.push('views.wear.summary 必须是非空字符串');

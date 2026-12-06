@@ -192,6 +192,53 @@ textarea.m3-input { height: auto; padding: 10px 12px; resize: vertical; }
 .m3-widget[data-color="tertiary"] .m3-chart-bar, .m3-widget[data-color="tertiary"] .m3-chart-dot { fill: var(--md-tertiary); }
 .m3-widget[data-color="tertiary"] .m3-chart-line { stroke: var(--md-tertiary); }
 
+/* 笔记画板（sketch 积木）：电脑鼠标、手机 / 平板手指都能画 */
+.m3-sketch { display: grid; gap: 8px; min-width: 0; }
+.m3-sketch-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.m3-sketch-tabs::-webkit-scrollbar { display: none; }
+.m3-sketch-tab {
+  flex: none; display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 10px;
+  border: none; border-radius: var(--md-radius-full); background: var(--md-surface-container-high);
+  color: var(--md-on-surface-variant); font-family: var(--md-font); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.m3-sketch-tab .material-symbols-rounded { font-size: 16px; }
+.m3-sketch-tab.is-on { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.m3-sketch-tab.is-add { background: none; box-shadow: inset 0 0 0 1px var(--md-outline-variant); }
+.m3-sketch-stage {
+  position: relative; width: 100%; overflow: hidden;
+  border-radius: var(--md-radius-inner); background: var(--md-surface-container-low);
+  touch-action: none;
+}
+.m3-sketch-stage[data-empty="true"] { min-height: 132px; }
+.m3-sketch-img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: contain; pointer-events: none; user-select: none; -webkit-user-select: none;
+}
+.m3-sketch-placeholder {
+  position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px;
+  font-size: 12px; color: var(--md-on-surface-variant); text-align: center; padding: 8px;
+}
+.m3-sketch-placeholder .material-symbols-rounded { font-size: 28px; }
+.m3-sketch-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.m3-sketch-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.m3-sketch-btn {
+  display: inline-flex; align-items: center; gap: 3px; height: 30px; padding: 0 10px;
+  border: none; border-radius: var(--md-radius-full); background: var(--md-surface-container-high);
+  color: var(--md-on-surface-variant); font-family: var(--md-font); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.m3-sketch-btn .material-symbols-rounded { font-size: 16px; }
+.m3-sketch-btn.is-on { background: var(--md-primary); color: var(--md-on-primary); }
+.m3-sketch-btn.is-danger { background: var(--md-error-container); color: var(--md-error); }
+.m3-sketch-btn:disabled { opacity: 0.4; cursor: default; }
+.m3-sketch-dot {
+  width: 22px; height: 22px; padding: 0; flex: none; cursor: pointer;
+  border: 2px solid var(--md-surface-container-lowest); border-radius: var(--md-radius-full);
+  box-shadow: 0 0 0 1px var(--md-outline-variant);
+}
+.m3-sketch-dot.is-on { box-shadow: 0 0 0 2px var(--md-on-surface); }
+.m3-sketch-gap { flex: 1; }
+.m3-sketch-error { margin: 0; font-size: 12px; color: var(--md-error); }
+
 /* PWA 安装提示 */
 .m3-install { display: flex; align-items: center; gap: 12px; margin: 0 16px 12px; padding: 12px; border-radius: 20px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .m3-install-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
@@ -542,3 +589,24 @@ textarea.m3-input { height: auto; padding: 10px 12px; resize: vertical; }
 .m3-bubble-meta .material-symbols-rounded,
 .m3-call-chip .material-symbols-rounded,
 .m3-bubble-status { user-select: none; -webkit-user-select: none; }
+/* 手表端笔记：只支持打字 */
+.m3-watch-compose { height: 100%; box-sizing: border-box; padding: 24% 14% 20%; display: flex; flex-direction: column; gap: 0.5em; text-align: left; }
+.m3-watch-input {
+  width: 100%; box-sizing: border-box; border: none; outline: none;
+  padding: 0.65em 0.8em; border-radius: 1em;
+  background: var(--md-watch-surface); color: var(--md-watch-on-surface);
+  font-family: var(--md-font); font-size: 0.8125em;
+}
+.m3-watch-input::placeholder { color: var(--md-watch-on-surface-variant); }
+.m3-watch-save {
+  flex: none; height: 2.5em; border: none; border-radius: 1.25em; cursor: pointer;
+  background: var(--md-watch-primary); color: var(--md-watch-on-primary);
+  font-family: var(--md-font); font-size: 0.8125em; font-weight: 600;
+  transition: transform 320ms var(--md-spring);
+}
+.m3-watch-save:active { transform: scale(0.96); }
+.m3-watch-recent { display: grid; gap: 0.3em; min-height: 0; overflow: hidden; }
+.m3-watch-recent-item {
+  padding: 0.5em 0.75em; border-radius: 1em; background: var(--md-watch-surface); font-size: 0.75em;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
