@@ -1,0 +1,643 @@
+{
+  "kind": "timetable",
+  "studentId": "2026303230309",
+  "year": 2026,
+  "semester": 1,
+  "courses": [
+    {
+      "name": "无机及分析化学B",
+      "day": 1,
+      "startPeriod": 1,
+      "endPeriod": 2,
+      "time": [
+        "08:00",
+        "09:40"
+      ],
+      "weeks": [
+        5,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "weeksText": "5-7周(单),8-19周",
+      "room": "本部三教A302",
+      "teacher": "瞿阳",
+      "assessment": "考试",
+      "credit": 4
+    },
+    {
+      "name": "大学英语视听说（中级）",
+      "day": 2,
+      "startPeriod": 1,
+      "endPeriod": 2,
+      "time": [
+        "08:00",
+        "09:40"
+      ],
+      "weeks": [
+        5,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "weeksText": "5-7周(单),8-19周",
+      "room": "本部四教C502",
+      "teacher": "程媛媛",
+      "assessment": "考试",
+      "credit": 2
+    },
+    {
+      "name": "微积分A（1）",
+      "day": 3,
+      "startPeriod": 1,
+      "endPeriod": 2,
+      "time": [
+        "08:00",
+        "09:40"
+      ],
+      "weeks": [
+        5,
+        7,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "weeksText": "5-7周(单),8-11周,13-19周",
+      "room": "本部三教A302",
+      "teacher": "叶人珍",
+      "assessment": "考试",
+      "credit": 5
+    },
+    {
+      "name": "环境工程制图实践",
+      "day": 4,
+      "startPeriod": 1,
+      "endPeriod": 4,
+      "time": [
+        "08:00",
+        "11:40"
+      ],
+      "weeks": [
+        10,
+        11,
+        14,
+        15,
+        16
+      ],
+      "weeksText": "10-11周,14-16周",
+      "room": "本部主楼306",
+      "teacher": "黄杨瑞",
+      "assessment": "考查",
+      "credit": 1
+    },
+    {
+      "name": "形势与政策（一）",
+      "day": 5,
+      "startPeriod": 1,
+      "endPeriod": 2,
+      "time": [
+        "08:00",
+        "09:40"
+      ],
+      "weeks": [
+        13,
+        14,
+        15,
+        16
+      ],
+      "weeksText": "13-16周",
+      "room": "本部四教A306",
+      "teacher": "李恺",
+      "assessment": "考查",
+      "credit": 1
+    },
+    {
+      "name": "中国近现代史纲要",
+      "day": 1,
+      "startPeriod": 3,
+      "endPeriod": 4,
+      "time": [
+        "10:00",
+        "11:40"
+      ],
+      "weeks": [
+        5,
+        7,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14,
+        15,
+        16,
+        17
+      ],
+      "weeksText": "5-7周(单),8-11周,13-17周",
+      "room": "本部四教A306",
+      "teacher": "霍慧新",
+      "assessment": "考试",
+      "credit": 3
+    },
+    {
+      "name": "微积分A（1）",
+      "day": 1,
+      "startPeriod": 3,
+      "endPeriod": 4,
+      "time": [
+        "10:00",
+        "11:40"
+      ],
+      "weeks": [
+        12
+      ],
+      "weeksText": "12周",
+      "room": "本部三教A302",
+      "teacher": "叶人珍",
+      "assessment": "考试",
+      "credit": 5
+    },
+    {
+      "name": "微积分A（1）",
+      "day": 2,
+      "startPeriod": 3,
+      "endPeriod": 4,
+      "time": [
+        "10:00",
+        "11:40"
+      ],
+      "weeks": [
+        5,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "weeksText": "5-7周(单),8-19周",
+      "room": "本部三教A302",
+      "teacher": "叶人珍",
+      "assessment": "考试",
+      "credit": 5
+    },
+    {
+      "name": "无机及分析化学B",
+      "day": 3,
+      "startPeriod": 3,
+      "endPeriod": 4,
+      "time": [
+        "10:00",
+        "11:40"
+      ],
+      "weeks": [
+        5,
+        7,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18
+      ],
+      "weeksText": "5-7周(单),8-11周,13-18周",
+      "room": "本部三教A302",
+      "teacher": "瞿阳",
+      "assessment": "考试",
+      "credit": 4
+    },
+    {
+      "name": "微积分A（1）",
+      "day": 5,
+      "startPeriod": 3,
+      "endPeriod": 4,
+      "time": [
+        "10:00",
+        "11:40"
+      ],
+      "weeks": [
+        6,
+        7,
+        9,
+        10,
+        11,
+        13,
+        14,
+        15,
+        16,
+        17,
+        19
+      ],
+      "weeksText": "6-7周,9-11周,13-17周,19周",
+      "room": "本部三教A302",
+      "teacher": "叶人珍",
+      "assessment": "考试",
+      "credit": 5
+    },
+    {
+      "name": "微积分A（1）",
+      "day": 6,
+      "startPeriod": 3,
+      "endPeriod": 4,
+      "time": [
+        "10:00",
+        "11:40"
+      ],
+      "weeks": [
+        6
+      ],
+      "weeksText": "6周",
+      "room": "本部三教A302",
+      "teacher": "叶人珍",
+      "assessment": "考试",
+      "credit": 5
+    },
+    {
+      "name": "无机及分析化学实验B",
+      "day": 1,
+      "startPeriod": 5,
+      "endPeriod": 8,
+      "time": [
+        "14:30",
+        "18:10"
+      ],
+      "weeks": [
+        5,
+        7,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14,
+        15,
+        16,
+        17
+      ],
+      "weeksText": "5-7周(单),8-11周,13-17周",
+      "room": "本部逸夫楼A403",
+      "teacher": "汪佩",
+      "assessment": "考试",
+      "credit": 2
+    },
+    {
+      "name": "无机及分析化学实验B",
+      "day": 1,
+      "startPeriod": 5,
+      "endPeriod": 12,
+      "time": [
+        "14:30",
+        "22:15"
+      ],
+      "weeks": [
+        18,
+        19
+      ],
+      "weeksText": "18-19周",
+      "room": "本部逸夫楼A403",
+      "teacher": "汪佩",
+      "assessment": "考试",
+      "credit": 2
+    },
+    {
+      "name": "环境工程制图",
+      "day": 2,
+      "startPeriod": 5,
+      "endPeriod": 6,
+      "time": [
+        "14:30",
+        "16:10"
+      ],
+      "weeks": [
+        5,
+        7,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14
+      ],
+      "weeksText": "5-7周(单),8-11周,13-14周",
+      "room": "本部四教A308",
+      "teacher": "黄杨瑞",
+      "assessment": "考试",
+      "credit": 2
+    },
+    {
+      "name": "中国近现代史纲要",
+      "day": 3,
+      "startPeriod": 5,
+      "endPeriod": 6,
+      "time": [
+        "14:30",
+        "16:10"
+      ],
+      "weeks": [
+        7,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14,
+        15,
+        16,
+        17
+      ],
+      "weeksText": "7-11周,13-17周",
+      "room": "本部四教A306",
+      "teacher": "霍慧新",
+      "assessment": "考试",
+      "credit": 3
+    },
+    {
+      "name": "环境工程制图",
+      "day": 4,
+      "startPeriod": 5,
+      "endPeriod": 6,
+      "time": [
+        "14:30",
+        "16:10"
+      ],
+      "weeks": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14
+      ],
+      "weeksText": "6-11周,13-14周",
+      "room": "本部四教A308",
+      "teacher": "黄杨瑞",
+      "assessment": "考试",
+      "credit": 2
+    },
+    {
+      "name": "无机及分析化学B",
+      "day": 5,
+      "startPeriod": 5,
+      "endPeriod": 6,
+      "time": [
+        "14:30",
+        "16:10"
+      ],
+      "weeks": [
+        9,
+        10,
+        11,
+        13,
+        14
+      ],
+      "weeksText": "9-11周,13-14周",
+      "room": "本部三教A302",
+      "teacher": "瞿阳",
+      "assessment": "考试",
+      "credit": 4
+    },
+    {
+      "name": "无机及分析化学B",
+      "day": 6,
+      "startPeriod": 5,
+      "endPeriod": 6,
+      "time": [
+        "14:30",
+        "16:10"
+      ],
+      "weeks": [
+        6
+      ],
+      "weeksText": "6周",
+      "room": "本部三教A302",
+      "teacher": "瞿阳",
+      "assessment": "考试",
+      "credit": 4
+    },
+    {
+      "name": "球类B",
+      "day": 2,
+      "startPeriod": 7,
+      "endPeriod": 8,
+      "time": [
+        "16:30",
+        "18:10"
+      ],
+      "weeks": [
+        5,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "weeksText": "5-7周(单),8-19周",
+      "room": "本部西体育馆（老馆）",
+      "teacher": "周凡",
+      "assessment": "考试",
+      "credit": 1
+    },
+    {
+      "name": "军事理论",
+      "day": 3,
+      "startPeriod": 7,
+      "endPeriod": 8,
+      "time": [
+        "16:30",
+        "18:10"
+      ],
+      "weeks": [
+        14
+      ],
+      "weeksText": "14周",
+      "room": "本部二教103",
+      "teacher": "阿卜力克木·吾卜力",
+      "assessment": "考试",
+      "credit": 2
+    },
+    {
+      "name": "军事理论",
+      "day": 3,
+      "startPeriod": 7,
+      "endPeriod": 8,
+      "time": [
+        "16:30",
+        "18:10"
+      ],
+      "weeks": [
+        15
+      ],
+      "weeksText": "15周",
+      "room": "本部二教103",
+      "teacher": "邓秋雨",
+      "assessment": "考试",
+      "credit": 2
+    },
+    {
+      "name": "军事理论",
+      "day": 3,
+      "startPeriod": 7,
+      "endPeriod": 8,
+      "time": [
+        "16:30",
+        "18:10"
+      ],
+      "weeks": [
+        16
+      ],
+      "weeksText": "16周",
+      "room": "本部二教103",
+      "teacher": "练人杰",
+      "assessment": "考试",
+      "credit": 2
+    },
+    {
+      "name": "军事理论",
+      "day": 3,
+      "startPeriod": 7,
+      "endPeriod": 8,
+      "time": [
+        "16:30",
+        "18:10"
+      ],
+      "weeks": [
+        17
+      ],
+      "weeksText": "17周",
+      "room": "本部二教103",
+      "teacher": "许宝丹",
+      "assessment": "考试",
+      "credit": 2
+    },
+    {
+      "name": "军事理论",
+      "day": 3,
+      "startPeriod": 7,
+      "endPeriod": 8,
+      "time": [
+        "16:30",
+        "18:10"
+      ],
+      "weeks": [
+        18
+      ],
+      "weeksText": "18周",
+      "room": "本部二教103",
+      "teacher": "卢晓阁",
+      "assessment": "考试",
+      "credit": 2
+    },
+    {
+      "name": "环境工程制图实践",
+      "day": 2,
+      "startPeriod": 9,
+      "endPeriod": 12,
+      "time": [
+        "19:00",
+        "22:15"
+      ],
+      "weeks": [
+        17,
+        18,
+        19
+      ],
+      "weeksText": "17-19周",
+      "room": "本部主楼113",
+      "teacher": "黄杨瑞",
+      "assessment": "考查",
+      "credit": 1
+    },
+    {
+      "name": "写作与沟通",
+      "day": 4,
+      "startPeriod": 9,
+      "endPeriod": 10,
+      "time": [
+        "19:00",
+        "20:35"
+      ],
+      "weeks": [
+        14,
+        16,
+        18
+      ],
+      "weeksText": "14-18周(双)",
+      "room": "本部四教A205",
+      "teacher": "程古月",
+      "assessment": "考查",
+      "credit": 1
+    },
+    {
+      "name": "写作与沟通",
+      "day": 4,
+      "startPeriod": 9,
+      "endPeriod": 10,
+      "time": [
+        "19:00",
+        "20:35"
+      ],
+      "weeks": [
+        7,
+        8,
+        10,
+        11,
+        13
+      ],
+      "weeksText": "7-8周,10-11周,13周",
+      "room": "本部四教A205",
+      "teacher": "瞿玮",
+      "assessment": "考查",
+      "credit": 1
+    }
+  ],
+  "unscheduled": []
+}

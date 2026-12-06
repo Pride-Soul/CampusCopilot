@@ -1,0 +1,100 @@
+{
+  "id": "canteen-review",
+  "version": "1.0.0",
+  "type": "plugin",
+  "name": "食堂点评",
+  "description": "按 食堂 → 窗口 → 菜品 的层级记录菜名与价格，并对窗口发表评价",
+  "icon": "restaurant",
+  "themeColor": "tertiary",
+  "dependsOn": [],
+  "initialData": {
+    "windows": [
+      { "id": "w1", "canteen": "荟园食堂", "name": "热干面窗口" },
+      { "id": "w2", "canteen": "桃园食堂", "name": "麻辣香锅窗口" }
+    ],
+    "dishes": [
+      { "id": "d1", "canteen": "荟园食堂", "window": "热干面窗口", "name": "热干面", "price": 5 },
+      { "id": "d2", "canteen": "荟园食堂", "window": "热干面窗口", "name": "蛋酒", "price": 4 },
+      { "id": "d3", "canteen": "桃园食堂", "window": "麻辣香锅窗口", "name": "香锅套餐", "price": 16 }
+    ],
+    "reviews": [
+      { "id": "r1", "canteen": "荟园食堂", "window": "热干面窗口", "content": "芝麻酱很香，早上排队也不久", "stars": 5 },
+      { "id": "r2", "canteen": "桃园食堂", "window": "麻辣香锅窗口", "content": "分量足，微辣刚好", "stars": 4 }
+    ]
+  },
+  "actions": [
+    {
+      "name": "addWindow",
+      "label": "添加窗口",
+      "description": "新增一个食堂窗口，canteen 为食堂名，name 为窗口名",
+      "params": {
+        "canteen": { "type": "string", "label": "食堂" },
+        "name": { "type": "string", "label": "窗口" }
+      },
+      "mutation": {
+        "append": { "windows": { "canteen": "$params.canteen", "name": "$params.name" } }
+      }
+    },
+    {
+      "name": "addDish",
+      "label": "添加菜品",
+      "description": "给某个窗口添加菜名和价格，canteen 为所属食堂，window 为窗口名，price 单位为元",
+      "params": {
+        "canteen": { "type": "string", "label": "食堂" },
+        "window": { "type": "string", "label": "窗口" },
+        "name": { "type": "string", "label": "菜名" },
+        "price": { "type": "number", "label": "价格（元）" }
+      },
+      "mutation": {
+        "append": { "dishes": { "canteen": "$params.canteen", "window": "$params.window", "name": "$params.name", "price": "$params.price" } }
+      }
+    },
+    {
+      "name": "addReview",
+      "label": "发布点评",
+      "description": "对某个窗口发表评价，canteen 为所属食堂，window 为窗口名，stars 为 1–5 星",
+      "params": {
+        "canteen": { "type": "string", "label": "食堂" },
+        "window": { "type": "string", "label": "窗口" },
+        "content": { "type": "string", "label": "评价" },
+        "stars": { "type": "number", "default": 5, "label": "评分" }
+      },
+      "mutation": {
+        "append": { "reviews": { "canteen": "$params.canteen", "window": "$params.window", "content": "$params.content", "stars": "$params.stars" } }
+      }
+    }
+  ],
+  "views": {
+    "card": {
+      "size": "2x2",
+      "blocks": [
+        { "type": "list", "source": "windows", "titleField": "name", "subField": "canteen",
+          "limit": 6, "emptyText": "还没有记录窗口" },
+        { "type": "form", "action": "addWindow", "submitLabel": "添加",
+          "fields": [
+            { "name": "canteen", "label": "食堂", "inputType": "text", "placeholder": "比如：荟园食堂" },
+            { "name": "name", "label": "窗口", "inputType": "text", "placeholder": "比如：热干面窗口" }
+          ] },
+        { "type": "list", "source": "dishes", "titleField": "name", "subField": "window",
+          "badgeField": "price", "reverse": true, "limit": 6, "emptyText": "还没有记录菜品" },
+        { "type": "form", "action": "addDish", "submitLabel": "添加",
+          "fields": [
+            { "name": "canteen", "label": "食堂", "inputType": "text", "placeholder": "比如：荟园食堂" },
+            { "name": "window", "label": "窗口", "inputType": "text", "placeholder": "比如：热干面窗口" },
+            { "name": "name", "label": "菜名", "inputType": "text", "placeholder": "比如：热干面" },
+            { "name": "price", "label": "价格（元）", "inputType": "number", "placeholder": "5" }
+          ] },
+        { "type": "list", "source": "reviews", "titleField": "content", "subField": "window",
+          "badgeField": "stars", "reverse": true, "limit": 6, "emptyText": "还没有点评" },
+        { "type": "form", "action": "addReview", "submitLabel": "发布",
+          "fields": [
+            { "name": "canteen", "label": "食堂", "inputType": "text", "placeholder": "比如：荟园食堂" },
+            { "name": "window", "label": "窗口", "inputType": "text", "placeholder": "比如：热干面窗口" },
+            { "name": "content", "label": "评价", "inputType": "text", "placeholder": "比如：分量足，略咸" },
+            { "name": "stars", "label": "评分", "inputType": "number", "placeholder": "1–5" }
+          ] }
+      ]
+    },
+    "wear": { "summary": "{{windows.length}} 个窗口 · {{reviews.length}} 条点评" }
+  }
+}
