@@ -1,0 +1,25 @@
+{
+  "id": "todo", "version": "1.0.0", "type": "plugin",
+  "name": "我的待办", "description": "记录待办事项，点击可勾选完成",
+  "icon": "checklist", "themeColor": "secondary", "dependsOn": [],
+  "initialData": { "items": [
+    { "id": "t1", "title": "提交概率论作业", "due": "周三", "done": false },
+    { "id": "t2", "title": "图书馆还书", "due": "今天", "done": true }
+  ] },
+  "actions": [
+    { "name": "addTodo", "label": "添加待办", "description": "新增一条待办，title 为内容，due 为截止时间（如：周五、明天）",
+      "params": { "title": { "type": "string", "label": "内容" }, "due": { "type": "string", "default": "今天", "label": "截止" } },
+      "mutation": { "append": { "items": { "title": "$params.title", "due": "$params.due", "done": false } } } },
+    { "name": "toggleTodo", "label": "完成/取消完成", "description": "按 id 切换一条待办的完成状态",
+      "params": { "id": { "type": "string" } }, "mutation": { "toggleItem": { "items": "done" } } }
+  ],
+  "views": {
+    "card": { "size": "2x2", "blocks": [
+      { "type": "metric", "label": "待办事项", "value": "{{items.length}} 项" },
+      { "type": "form", "action": "addTodo", "submitLabel": "添加",
+        "fields": [ { "name": "title", "label": "内容", "inputType": "text", "placeholder": "比如：周五交实验报告" } ] },
+      { "type": "list", "source": "items", "titleField": "title", "subField": "due", "doneField": "done", "itemAction": "toggleTodo", "reverse": true, "limit": 6, "emptyText": "今天没有待办 🎉" }
+    ] },
+    "wear": { "summary": "{{items.length}} 项待办" }
+  }
+}
