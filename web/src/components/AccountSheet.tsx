@@ -1,5 +1,20 @@
 import { useEffect, useState } from 'react';
 import { useBoard } from '../engine/board';
+import {
+  canPromptInstall,
+  isIOS,
+  isStandalone,
+  promptInstall,
+  subscribeInstall,
+} from '../pwa/install';
+import {
+  disableNotifications,
+  enableNotifications,
+  notificationsEnabled,
+  notificationSupport,
+  showReminderNotification,
+  type NotifyState,
+} from '../pwa/notifications';
 
 export interface AccountSheetProps {
   open: boolean;
@@ -17,6 +32,17 @@ const DEVICES = [
 export default function AccountSheet({ open, onClose, onOpenSync }: AccountSheetProps) {
   const { state, plugins, presence, connected, preview } = useBoard();
   const [model, setModel] = useState('');
+  const [canInstall, setCanInstall] = useState(canPromptInstall);
+  const [notifyState, setNotifyState] = useState<NotifyState>(notificationSupport);
+  const [notifyOn, setNotifyOn] = useState(notificationsEnabled);
+
+  useEffect(() => subscribeInstall(() => setCanInstall(canPromptInstall())), []);
+
+  useEffect(() => {
+    if (!open) return;
+    setNotifyState(notificationSupport());
+    setNotifyOn(notificationsEnabled());
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -33,6 +59,8 @@ export default function AccountSheet({ open, onClose, onOpenSync }: AccountSheet
   }, [open]);
 
   if (!open) return null;
+  const installed = isStandalone();
+  const ios = isIOS();
   const campusId = state?.layout.bindings.campus;
   const campus = campusId ? state?.data[campusId] : undefined;
   const school = plugins?.providers.find((p) => p.id === campusId);
@@ -41,6 +69,20 @@ export default function AccountSheet({ open, onClose, onOpenSync }: AccountSheet
     : connected
       ? `实时同步中 · ${presence.total} 台设备`
       : '实时连接中断，已切换为轮询';
+  const notifyText =
+    notifyState === 'unsupported'
+      ? '当前浏览器不支持系统通知。'
+      : notifyState === 'insecure'
+        ? '当前地址不是 HTTPS 或 localhost，浏览器不会允许通知。'
+        : notifyState === 'ios-install'
+          ? 'iOS 需先「添加到主屏幕」，再开启通知。'
+          : notifyState === 'denied'
+            ? '通知权限已被拒绝，请在浏览器站点设置中允许。'
+            : notifyState === 'granted'
+              ? notifyOn
+                ? '已开启：应用在后台时，新提醒会进入系统通知栏。'
+                : '权限已开启，但应用通知开关关闭。'
+              : '开启后，应用在后台时，下课喝水等提醒会进入系统通知栏。';
 
   return (
     <div className="m3-sheet-scrim" onClick={onClose}>
@@ -76,6 +118,67 @@ export default function AccountSheet({ open, onClose, onOpenSync }: AccountSheet
           <button type="button" className="m3-btn-tonal" onClick={onOpenSync}>
             扫码连接新设备
           </button>
+        </section>
+
+        <section className="m3-sheet-block">
+          <h3 className="m3-sheet-title">安装应用</h3>
+          <p className="m3-metric-sub">
+            {installed
+              ? '当前已作为独立应用运行'
+              : ios
+                ? 'iOS：Safari 分享 → 添加到主屏幕'
+                : canInstall
+                  ? '安装后可全屏启动，离线也能打开'
+                  : '在浏览器菜单中选择「安装应用」'}
+          </p>
+          {!installed && canInstall ? (
+            <button
+              type="button"
+              className="m3-btn-tonal"
+              onClick={() => {
+                void promptInstall().then(() => setCanInstall(canPromptInstall()));
+              }}
+            >
+              安装到设备
+            </button>
+          ) : null}
+        </section>
+
+        <section className="m3-sheet-block">
+          <h3 className="m3-sheet-title">提醒通知</h3>
+          <p className="m3-metric-sub">{notifyText}</p>
+          {notifyState === 'default' || notifyState === 'granted' ? (
+            <button
+              type="button"
+              className={notifyOn ? 'm3-btn-tonal' : 'm3-btn-filled'}
+              onClick={() => {
+                void (async () => {
+                  if (notifyOn) {
+                    disableNotifications();
+                    setNotifyOn(false);
+                    return;
+                  }
+                  const next = await enableNotifications();
+                  setNotifyState(next);
+                  setNotifyOn(notificationsEnabled());
+                })();
+              }}
+            >
+              {notifyOn ? '关闭通知' : '开启通知'}
+            </button>
+          ) : null}
+          {notifyOn ? (
+            <button
+              type="button"
+              className="m3-btn-tonal"
+              onClick={() => {
+                void showReminderNotification('这是一条测试提醒', `test-${Date.now()}`);
+                navigator.vibrate?.(200);
+              }}
+            >
+              发送测试通知
+            </button>
+          ) : null}
         </section>
 
         <section className="m3-sheet-block">

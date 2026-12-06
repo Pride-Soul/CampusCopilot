@@ -1,5 +1,5 @@
 /* LifeOS Service Worker：缓存应用壳，断网时仍能打开页面；接口与 SSE 一律不缓存。 */
-const CACHE = 'lifeos-shell-v1';
+const CACHE = 'lifeos-shell-v2';
 const SHELL = [
   '/',
   '/index.html',
@@ -45,6 +45,20 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
+  );
+});
+
+// 点击提醒通知：优先聚焦已打开的应用窗口，没有就重新打开
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((windows) => {
+        const existing = windows.find((client) => 'focus' in client);
+        if (existing) return existing.focus();
+        return self.clients.openWindow('/');
+      }),
   );
 });
 
