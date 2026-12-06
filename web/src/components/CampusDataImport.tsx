@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { DEVICE, importProviderData } from '../api/client';
+import { DEVICE } from '../api/client';
 import { useBoard } from '../engine/board';
 import { prepareImport } from './campusImport';
 import { currentHzauTerm, HZAU_CALENDAR, HZAU_GUIDES } from '../school/hzau';
 import { prepareHzauSync } from '../school/prepareHzauSync';
 
 export default function CampusDataImport({ providerId }: { providerId: string }) {
-  const { state, preview } = useBoard();
+  const { state, preview, local, importProviderData } = useBoard();
   const [open, setOpen] = useState(false);
   const [term, setTerm] = useState(currentHzauTerm);
   const [syncToken] = useState(() => Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'));
@@ -22,6 +22,8 @@ export default function CampusDataImport({ providerId }: { providerId: string })
 
   const campus = state?.data[providerId];
   const nativePhone = navigator.userAgent.includes('CampusCopilotPhone/1');
+  // App 内置了校历图片，实时同步时也直接看本地这份
+  const inApp = local || nativePhone;
   const canSync = !preview && !busy && syncState === 'idle' &&
     Number.isInteger(term.year) && term.year >= 2000 && term.year <= 2099;
   const nativeSyncUrl = `campuscopilot://hzau-sync?token=${syncToken}&year=${term.year}&semester=${term.semester}`;
@@ -63,7 +65,7 @@ export default function CampusDataImport({ providerId }: { providerId: string })
     };
     window.addEventListener('message', onSync);
     return () => window.removeEventListener('message', onSync);
-  }, [campus, nativePhone, preview, providerId, syncState, syncToken, term]);
+  }, [campus, nativePhone, preview, providerId, syncState, syncToken, term, importProviderData]);
 
   const handleFiles = async (input: HTMLInputElement) => {
     const list = input.files;
@@ -164,7 +166,16 @@ export default function CampusDataImport({ providerId }: { providerId: string })
         {syncDetails && <p className="m3-metric-sub">{syncDetails}</p>}
       </div>
       <div className="m3-btn-row">
-        <a className="m3-btn-tonal" href={HZAU_CALENDAR} target="_blank" rel="noreferrer">
+        <a className="m3-btn-tonal" href={inApp ? '#hzau-calendar' : HZAU_CALENDAR}
+          target={inApp ? undefined : '_blank'} rel="noreferrer"
+          onClick={inApp ? (event) => {
+            event.preventDefault();
+            const calendar = document.querySelector<HTMLDetailsElement>('#hzau-calendar');
+            if (calendar) {
+              calendar.open = true;
+              calendar.scrollIntoView({ behavior: 'smooth' });
+            }
+          } : undefined}>
           官方校历与作息
         </a>
         <button
@@ -183,6 +194,14 @@ export default function CampusDataImport({ providerId }: { providerId: string })
         </button>
       </div>
 
+      {inApp && (
+        <details id="hzau-calendar" className="m3-sheet-block">
+          <summary>2026–2027 学年校历与作息</summary>
+          <img src="/hzau/calendar-2026-2027.jpg" alt="华中农业大学 2026–2027 学年校历" loading="lazy" width="100%" />
+          <img src="/hzau/periods-2026-2027.jpg" alt="华中农业大学作息时间表" loading="lazy" width="100%" />
+          <a href={HZAU_CALENDAR} target="_blank" rel="noreferrer">学校原文</a>
+        </details>
+      )}
       <details className="m3-sheet-block">
         <summary>校园攻略</summary>
         <ul>
@@ -208,7 +227,7 @@ export default function CampusDataImport({ providerId }: { providerId: string })
             <section className="m3-sheet-block">
               <h3 className="m3-sheet-title">导入学校真实数据</h3>
               <p className="m3-metric-sub">
-                可以选择已有的华农数据 JSON 文件或粘贴 JSON。导入数据将保存到当前 CampusCopilot 实例。
+                可以选择已有的华农数据 JSON 文件或粘贴 JSON。{local ? '导入数据将保存到本机。' : '导入数据将保存到当前 CampusCopilot 实例。'}
               </p>
               <div className="m3-btn-row">
                 <a

@@ -584,6 +584,11 @@ textarea.m3-input { height: auto; padding: 10px 12px; resize: vertical; }
   .m3-cell.is-spotlit .m3-cell-body > * { animation: none; }
 }
 
+/* 复制聊天内容时不要带上读屏用的全文和图标名（否则会出现重复文字和「psychology」这类图标名） */
+.m3-sr-only,
+.m3-bubble-meta .material-symbols-rounded,
+.m3-call-chip .material-symbols-rounded,
+.m3-bubble-status { user-select: none; -webkit-user-select: none; }
 /* 手表端笔记：只支持打字 */
 .m3-watch-compose { height: 100%; box-sizing: border-box; padding: 24% 14% 20%; display: flex; flex-direction: column; gap: 0.5em; text-align: left; }
 .m3-watch-input {

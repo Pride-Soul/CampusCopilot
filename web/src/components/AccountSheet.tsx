@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useBoard } from '../engine/board';
+import { apiUrl } from '../api/client';
+import { PHONE_AI } from '../engine/phoneAi';
 import {
   canPromptInstall,
   isIOS,
@@ -30,7 +32,7 @@ const DEVICES = [
 
 /** 账号与设置：学校账号 / 同步与设备 / AI 模型（SPEC 11.5） */
 export default function AccountSheet({ open, onClose, onOpenSync }: AccountSheetProps) {
-  const { state, plugins, presence, connected, preview } = useBoard();
+  const { state, plugins, presence, connected, preview, local, phone } = useBoard();
   const [model, setModel] = useState('');
   const [canInstall, setCanInstall] = useState(canPromptInstall);
   const [notifyState, setNotifyState] = useState<NotifyState>(notificationSupport);
@@ -45,9 +47,9 @@ export default function AccountSheet({ open, onClose, onOpenSync }: AccountSheet
   }, [open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || local) return;
     let alive = true;
-    fetch('/api/ai/status')
+    fetch(apiUrl('/api/ai/status'))
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         if (alive && j) setModel(j.model ?? j.modelName ?? '');
@@ -56,18 +58,20 @@ export default function AccountSheet({ open, onClose, onOpenSync }: AccountSheet
     return () => {
       alive = false;
     };
-  }, [open]);
+  }, [open, local]);
 
   if (!open) return null;
-  const installed = isStandalone();
+  const installed = local || isStandalone();
   const ios = isIOS();
   const campusId = state?.layout.bindings.campus;
   const campus = campusId ? state?.data[campusId] : undefined;
   const school = plugins?.providers.find((p) => p.id === campusId);
-  const syncText = preview
+  const syncText = phone?.server && !phone.live
+    ? `正在连接 ${phone.server}，连上前先显示本机数据`
+    : local ? '数据保存在本机。扫电脑上的二维码，或填入服务地址，即可与电脑、手表实时同步。' : preview
     ? '预览模式：数据来自浏览器本地示例'
     : connected
-      ? `实时同步中 · ${presence.total} 台设备`
+      ? `实时同步中 · ${presence.total} 台设备${phone?.server ? ` · ${phone.server}` : ''}`
       : '实时连接中断，已切换为轮询';
   const notifyText =
     notifyState === 'unsupported'
@@ -109,7 +113,7 @@ export default function AccountSheet({ open, onClose, onOpenSync }: AccountSheet
 
         <section className="m3-sheet-block">
           <h3 className="m3-sheet-title">同步与设备</h3>
-          <ul className="m3-list">
+          {!local && <ul className="m3-list">
             {DEVICES.map((d) => (
               <li key={d.key} className="m3-list-row">
                 <div className="m3-list-hit">
@@ -123,11 +127,41 @@ export default function AccountSheet({ open, onClose, onOpenSync }: AccountSheet
                 </div>
               </li>
             ))}
-          </ul>
+          </ul>}
           <p className="m3-metric-sub">{syncText}</p>
-          <button type="button" className="m3-btn-tonal" onClick={onOpenSync}>
+          {!local && !phone && <button type="button" className="m3-btn-tonal" onClick={onOpenSync}>
             扫码连接新设备
-          </button>
+          </button>}
+          {phone && window.CampusPhoneShell ? (
+            <div className="m3-btn-row">
+              <button
+                type="button"
+                className="m3-btn-filled"
+                onClick={() => {
+                  onClose();
+                  window.CampusPhoneShell?.scanDataSync();
+                }}
+              >
+                <span className="material-symbols-rounded" aria-hidden="true">qr_code_scanner</span>
+                扫码连接电脑
+              </button>
+              <button
+                type="button"
+                className="m3-btn-tonal"
+                onClick={() => {
+                  onClose();
+                  window.CampusPhoneShell?.openDataSync();
+                }}
+              >
+                {phone.server ? '同步到本机' : '输入地址'}
+              </button>
+            </div>
+          ) : null}
+          {phone?.server ? (
+            <button type="button" className="m3-btn-tonal" onClick={phone.disconnect}>
+              断开实时同步
+            </button>
+          ) : null}
         </section>
 
         <section className="m3-sheet-block">
@@ -194,7 +228,7 @@ export default function AccountSheet({ open, onClose, onOpenSync }: AccountSheet
         <section className="m3-sheet-block">
           <h3 className="m3-sheet-title">AI 模型</h3>
           <p className="m3-metric-sub">
-            {model ? `当前模型：${model}` : preview ? '预览模式未连接后端' : '由电脑端配置'}
+            {model ? `当前模型：${model}` : local ? (PHONE_AI ? `当前模型：${PHONE_AI.model}（手机内置）` : 'AI 功能可在 CampusCopilot 网页端使用') : preview ? '预览模式未连接后端' : '由电脑端配置'}
           </p>
         </section>
       </div>

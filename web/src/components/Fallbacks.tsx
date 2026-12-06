@@ -8,6 +8,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import type { AiCallResult, GenerateResponse, ThinkMode } from '../../../shared/types';
 import ThinkingMark from '../ai/ThinkingMark';
 import { useBoard } from '../engine/board';
+import { apiUrl } from '../api/client';
 import { MODES, ModeSwitch, ThinkingBubble, TypeText, useThinkMode } from './CopilotFx';
 
 interface Msg {
@@ -127,7 +128,7 @@ function toSynced(m: Msg): SyncedMsg {
 /** 拉取服务端共享历史；后端不可用时返回 null，继续用本地缓存 */
 async function pullHistory(): Promise<SyncedMsg[] | null> {
   try {
-    const r = await fetch('/api/ai/history');
+    const r = await fetch(apiUrl('/api/ai/history'));
     if (!r.ok) return null;
     const j = (await r.json()) as { ok?: boolean; messages?: SyncedMsg[] };
     return j?.ok && Array.isArray(j.messages) ? j.messages : null;
@@ -141,7 +142,7 @@ async function pushHistory(list: Msg[]): Promise<SyncedMsg[] | null> {
   const messages = list.filter((m) => !m.streaming && m.text.trim()).map(toSynced);
   if (!messages.length) return null;
   try {
-    const r = await fetch('/api/ai/history', {
+    const r = await fetch(apiUrl('/api/ai/history'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ messages }),
@@ -314,7 +315,10 @@ export function CopilotFallback({ layout, initialText }: { layout: 'side' | 'pag
     setText('');
     setStatus('');
     liveId.current = null;
-    const history = msgs.map((x) => ({ role: x.role === 'ai' ? 'assistant' : 'user', content: x.text }));
+    // 出错的回复和它对应的提问不发给模型，免得把它带偏
+    const history = msgs
+      .filter((x, i) => !x.error && !(x.role === 'user' && msgs[i + 1]?.error))
+      .map((x) => ({ role: x.role === 'ai' ? 'assistant' : 'user', content: x.text }));
     const userMsg: Msg = { id: nextMsgId++, uid: newUid(), at: Date.now(), role: 'user', text: message };
     setMsgs((prev) => [...prev, userMsg]);
     // 先立刻存一次用户消息，避免发完就刷新把这条弄丢
@@ -463,7 +467,7 @@ export function CopilotFallback({ layout, initialText }: { layout: 'side' | 'pag
               } catch {
                 /* 本地存储不可用时忽略 */
               }
-              void fetch('/api/ai/history', { method: 'DELETE' }).catch(() => {});
+              void fetch(apiUrl('/api/ai/history'), { method: 'DELETE' }).catch(() => {});
             }}
           >
             清空对话

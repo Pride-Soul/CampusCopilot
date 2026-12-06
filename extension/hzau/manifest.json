@@ -11,7 +11,7 @@
       "matches": [
         "https://jyjx.hzau.edu.cn/*",
         "*://byjxyt.hzau.edu.cn/*",
-        "https://jwgl.hzau.edu.cn/*",
+        "*://jwgl.hzau.edu.cn/*",
         "https://tygl.hzau.edu.cn/*"
       ],
       "js": ["readers.js", "school-page.js"],

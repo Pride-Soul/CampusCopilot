@@ -3,7 +3,9 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ActionDef, ActivityItem, AppState, Device, PluginDef } from '../shared/types';
 import { applyAction, applyMutation, periodKey } from './mutation';
-import { withComputed } from '../shared/computed';
+import { extraOf, viewState } from '../shared/viewState';
+import { phoneInitialData, sameValue, type PhoneSyncResult } from '../shared/phoneSync';
+export { extraOf } from '../shared/viewState';
 import { getPlugin, getPluginsPayload, loadAll, validatePlugin } from './registry';
 import { withDerived } from './campus/index';
 import { broadcast } from './bus';
@@ -212,18 +214,6 @@ function depsOf(def: PluginDef, data: Record<string, any>, layout: AppState['lay
  * 表达式能读到的「别人的数据」：dependsOn 的 provider + reads 声明的插件。
  * view 是 getState() 的 data（已含派生和计算字段）。
  */
-export function extraOf(def: PluginDef, view: Record<string, any>, layout: AppState['layout']): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const dep of def.dependsOn || []) {
-    const providerId = layout.bindings[dep] ?? dep;
-    if (view[providerId]) out[dep] = view[providerId];
-  }
-  for (const [alias, id] of Object.entries(def.reads || {})) {
-    if (view[id]) out[alias] = view[id];
-  }
-  return out;
-}
-
 /**
  * 周期重置：进入新的一天/周/月后第一次读写数据时执行一次。
  * 第一次见到某条规则只记下当前周期，不重置（避免一装上插件数据就被清空）。
@@ -265,22 +255,7 @@ export function getState(): AppState {
   applyResets();
   const base = state!;
   const now = getNow();
-  const data: Record<string, any> = {};
-  for (const [id, value] of Object.entries(base.data)) {
-    data[id] = withDerived(getPlugin(id), value, now);
-  }
-  // 第一遍：只看自己和 provider；第二遍：有 reads 的插件用别人算好的数据再算一次
-  const raw = { ...data };
-  for (const [id, value] of Object.entries(raw)) {
-    const def = getPlugin(id);
-    if (def?.computed) data[id] = withComputed(def, value, extraOf({ ...def, reads: undefined }, raw, base.layout), { now });
-  }
-  const firstPass = { ...data };
-  for (const [id, value] of Object.entries(raw)) {
-    const def = getPlugin(id);
-    if (def?.computed && def.reads) data[id] = withComputed(def, value, extraOf(def, firstPass, base.layout), { now });
-  }
-  return { ...base, data };
+  return viewState(base, getPlugin, now);
 }
 
 /** 过了零点没人操作时也要重置：每分钟看一眼，变了就推给所有设备 */
@@ -534,4 +509,81 @@ export function installGeneratedPlugin(def: PluginDef): PluginDef {
   broadcast('toast', activity);
   broadcast('state', getState());
   return finalDef;
+}
+
+export function syncPhoneData(input: unknown): PhoneSyncResult {
+  if (!isObject(input) || !isObject(input.data) || !isObject(input.baseline)) {
+    throw new Error('同步请求格式无效');
+  }
+  getState();
+  const base = state!;
+  const result: PhoneSyncResult = { baseline: {}, conflicts: [] };
+  const next = { ...base.data };
+  let changed = false;
+  const { plugins, providers } = getPluginsPayload();
+  for (const def of [...plugins, ...providers]) {
+    const mobile = Object.hasOwn(input.data, def.id) ? input.data[def.id] : undefined;
+    if (!isObject(mobile)) continue;
+    if (isSchoolProvider(def) && (def.id !== input.school || def.id !== activeSchoolId())) {
+      if (def.id === input.school) result.conflicts.push(`${def.name}（两端当前学校不同）`);
+      continue;
+    }
+    const server = base.data[def.id];
+    if (!server) continue;
+    const updated = { ...server };
+    const phoneDefaults = phoneInitialData(def);
+    const saved = Object.hasOwn(input.baseline, def.id) && isObject(input.baseline[def.id])
+      ? input.baseline[def.id] : {};
+    const accepted: PhoneSyncResult['baseline'][string] = {};
+    let pluginChanged = false;
+    let conflict = false;
+    for (const [field, initial] of Object.entries(def.initialData)) {
+      if (!Object.hasOwn(mobile, field)) continue;
+      const local = mobile[field];
+      const remote = Object.hasOwn(server, field) ? server[field] : initial;
+      const prior = Object.hasOwn(saved, field) && isObject(saved[field]) ? saved[field] : undefined;
+      const localChanged = !sameValue(local, prior && Object.hasOwn(prior, 'local') ? prior.local : phoneDefaults[field]);
+      const remoteChanged = !sameValue(remote, prior && Object.hasOwn(prior, 'remote') ? prior.remote : initial);
+
+      if (localChanged && remoteChanged && !sameValue(local, remote)) {
+        conflict = true;
+        continue;
+      }
+      if (localChanged && !remoteChanged) {
+        const compatible = Array.isArray(initial) ? Array.isArray(local) &&
+          (!initial.length || !isObject(initial[0]) || local.every(isObject))
+          : isObject(initial) ? isObject(local) : initial === null || typeof initial === typeof local;
+        if (!compatible) throw new Error(`${def.name}数据格式不兼容`);
+        updated[field] = local;
+        pluginChanged = true;
+      }
+      accepted[field] = {
+        local: remoteChanged ? remote : local,
+        remote: localChanged ? local : remote,
+      };
+    }
+    if (conflict) {
+      result.conflicts.push(def.name);
+      continue;
+    }
+    if (pluginChanged) {
+      next[def.id] = updated;
+      changed = true;
+    }
+    result.baseline[def.id] = accepted;
+  }
+  if (changed) {
+    const staged = { ...base, data: next, version: base.version + 1 };
+    const temp = `${STORE_FILE}.sync-${randomUUID()}`;
+    try {
+      fs.writeFileSync(temp, JSON.stringify({ ...staged, marks }, null, 2), 'utf8');
+      fs.renameSync(temp, STORE_FILE);
+    } catch (error) {
+      try { fs.unlinkSync(temp); } catch { /* 文件未创建 */ }
+      throw error;
+    }
+    state = staged;
+    broadcast('state', getState());
+  }
+  return result;
 }

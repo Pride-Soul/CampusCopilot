@@ -113,8 +113,8 @@ final class SchoolSync {
     }
 
     private boolean ownsPage(Uri uri) {
-        if (closed || index >= steps.length || !SchoolStep.official(uri)) return false;
-        return uri.toString().equals(page.getUrl());
+        // 主框架加载学校页面失败就跳到下一步；重定向后 getUrl() 可能还是上一个地址，不能用它比对
+        return !closed && index < steps.length && SchoolStep.official(uri);
     }
 
     private void schedule() {

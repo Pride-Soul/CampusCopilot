@@ -30,7 +30,7 @@ function pageUrl(kind) {
   if (title) return healthUrl + title;
   const target = encodeURIComponent(`${path.slice(1)}?gnmkdm=${menu}&layout=default`);
   return kind === 'scores'
-    ? `https://${host}/sso/hnyyxyiotlogin?url=${target}`
+    ? `http://${host}/sso/hnyyxyiotlogin?url=${target}`
     : `http://${host}/swlogin?url=${target}`;
 }
 
