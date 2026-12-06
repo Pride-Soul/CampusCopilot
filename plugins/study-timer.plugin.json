@@ -1,0 +1,83 @@
+{
+  "id": "study-timer",
+  "version": "1.0.0",
+  "type": "plugin",
+  "name": "自习计时",
+  "description": "大号倒计时专注计时器，完成后累计专注分钟数并保存每段记录",
+  "icon": "timer",
+  "themeColor": "secondary",
+  "dependsOn": [],
+  "initialData": {
+    "goalMinutes": 120,
+    "totalMinutes": 0,
+    "sessionCount": 0,
+    "running": false,
+    "subject": "",
+    "planMinutes": 25,
+    "startAt": "",
+    "startedAtMs": 0,
+    "sessions": []
+  },
+  "actions": [
+    {
+      "name": "startSession",
+      "label": "开始计时",
+      "description": "开始一段自习倒计时，subject 为科目或内容，planMinutes 为倒计时分钟数（默认 25）",
+      "params": {
+        "subject": { "type": "string", "default": "自习", "label": "科目" },
+        "planMinutes": { "type": "number", "default": 25, "label": "计划分钟" }
+      },
+      "mutation": {
+        "set": {
+          "running": true,
+          "startAt": "$now",
+          "startedAtMs": "$nowMs",
+          "subject": "$params.subject",
+          "planMinutes": "$params.planMinutes"
+        }
+      }
+    },
+    {
+      "name": "finishSession",
+      "label": "完成本段并计入",
+      "description": "结束当前倒计时，把本段计划时长计入累计，并写入一条自习记录",
+      "mutation": {
+        "set": { "running": false },
+        "increment": { "totalMinutes": "$data.planMinutes", "sessionCount": 1 },
+        "append": {
+          "sessions": {
+            "subject": "$data.subject",
+            "minutes": "$data.planMinutes",
+            "start": "$data.startAt",
+            "end": "$now",
+            "date": "$today"
+          }
+        }
+      },
+      "emits": "study.session_done"
+    }
+  ],
+  "views": {
+    "card": {
+      "size": "2x2",
+      "blocks": [
+        { "type": "countdown", "label": "本段专注", "minutes": "{{planMinutes}}", "startedAt": "{{startedAtMs}}", "running": "{{running}}", "doneText": "时间到，记得点击完成" },
+        { "type": "metric", "label": "累计专注", "value": "{{totalMinutes}} 分钟", "sub": "目标 {{goalMinutes}} 分钟 · 已完成 {{sessionCount}} 段", "icon": "timer" },
+        { "type": "progress", "current": "{{totalMinutes}}", "max": "{{goalMinutes}}", "label": "累计进度" },
+        {
+          "type": "form",
+          "action": "startSession",
+          "submitLabel": "开始计时",
+          "fields": [
+            { "name": "subject", "label": "科目", "inputType": "text", "placeholder": "比如：高数复习" },
+            { "name": "planMinutes", "label": "计划分钟", "inputType": "number", "placeholder": "默认 25 分钟" }
+          ]
+        },
+        { "type": "action_button", "action": "finishSession", "label": "完成本段并计入", "variant": "filled" },
+        { "type": "list", "source": "sessions", "titleField": "subject", "subField": "date", "badgeField": "minutes", "limit": 4, "reverse": true, "emptyText": "还没有自习记录，先开始一段吧" }
+      ]
+    },
+    "mobile": { "quickAction": "startSession" },
+    "wear": { "summary": "{{totalMinutes}} 分钟 · {{sessionCount}} 段", "primaryAction": "startSession" }
+  }
+}

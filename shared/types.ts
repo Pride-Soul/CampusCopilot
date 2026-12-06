@@ -30,6 +30,8 @@ export interface Subscription {
 
 export type Block =
   | { type: 'metric'; label: string; value: string; sub?: string; icon?: string }
+  | { type: 'countdown'; minutes: string | number; startedAt?: string | number;
+      running?: string | boolean; label?: string; doneText?: string }
   | { type: 'progress'; current: string | number; max: string | number; label?: string }
   | { type: 'list'; source: string; titleField?: string; subField?: string; badgeField?: string;
       doneField?: string; itemAction?: string; limit?: number; reverse?: boolean; emptyText?: string }

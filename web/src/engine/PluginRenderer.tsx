@@ -9,6 +9,7 @@ import { buildContext } from './template';
 import { useBoard } from './board';
 import type { BlockProps } from './blocks/types';
 import Metric from './blocks/Metric';
+import Countdown from './blocks/Countdown';
 import Progress from './blocks/Progress';
 import List from './blocks/List';
 import Form from './blocks/Form';
@@ -17,6 +18,7 @@ import ActionButton from './blocks/ActionButton';
 
 const BLOCKS: Record<string, ComponentType<BlockProps>> = {
   metric: Metric,
+  countdown: Countdown,
   progress: Progress,
   list: List,
   form: Form,
