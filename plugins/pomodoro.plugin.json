@@ -1,0 +1,134 @@
+{
+  "id": "pomodoro",
+  "version": "1.0.0",
+  "type": "plugin",
+  "name": "番茄时钟",
+  "description": "25 分钟专注、5 分钟休息的番茄工作法计时器：每完成一段自动累计番茄数、记录任务并提醒休息",
+  "icon": "timer",
+  "themeColor": "tertiary",
+  "dependsOn": [],
+  "initialData": {
+    "focusMinutes": 25,
+    "breakMinutes": 5,
+    "currentMinutes": 25,
+    "lastFocusMinutes": 25,
+    "running": false,
+    "phase": "idle",
+    "phaseLabel": "待开始",
+    "startedAtMs": 0,
+    "startAt": "",
+    "task": "专注",
+    "pomodoroCount": 0,
+    "focusMinutesTotal": 0,
+    "sessions": []
+  },
+  "actions": [
+    {
+      "name": "startFocus",
+      "label": "开始专注",
+      "description": "开始一个番茄专注倒计时；task 为这次要做的事，minutes 为专注分钟数（默认 25）",
+      "params": {
+        "task": { "type": "string", "default": "专注", "label": "任务" },
+        "minutes": { "type": "number", "default": 25, "label": "分钟" }
+      },
+      "mutation": {
+        "set": {
+          "running": true,
+          "phase": "focus",
+          "phaseLabel": "专注中",
+          "currentMinutes": "$params.minutes",
+          "lastFocusMinutes": "$params.minutes",
+          "focusMinutes": "$params.minutes",
+          "startedAtMs": "$nowMs",
+          "startAt": "$now",
+          "task": "$params.task"
+        }
+      }
+    },
+    {
+      "name": "finishFocus",
+      "label": "完成本段 · 休息",
+      "description": "结束当前番茄：累计一个番茄与专注分钟数、写入一条完成记录，并进入休息状态",
+      "mutation": {
+        "set": {
+          "running": false,
+          "phase": "break",
+          "phaseLabel": "休息中",
+          "startedAtMs": 0
+        },
+        "increment": { "pomodoroCount": 1, "focusMinutesTotal": "$data.lastFocusMinutes" },
+        "append": {
+          "sessions": {
+            "task": "$data.task",
+            "minutes": "$data.lastFocusMinutes",
+            "start": "$data.startAt",
+            "end": "$now",
+            "date": "$today"
+          }
+        }
+      },
+      "emits": "pomodoro.focus_done"
+    },
+    {
+      "name": "resetPomodoro",
+      "label": "重置",
+      "description": "放弃当前倒计时，不记录这个番茄，回到待开始状态",
+      "mutation": {
+        "set": {
+          "running": false,
+          "phase": "idle",
+          "phaseLabel": "已重置",
+          "startedAtMs": 0,
+          "currentMinutes": "$data.focusMinutes"
+        }
+      }
+    }
+  ],
+  "subscriptions": [
+    { "event": "pomodoro.focus_done", "notify": "完成一个番茄 🍅 起来活动 5 分钟，再开始下一轮" }
+  ],
+  "views": {
+    "card": {
+      "size": "2x2",
+      "blocks": [
+        {
+          "type": "countdown",
+          "label": "{{phaseLabel}}",
+          "minutes": "{{currentMinutes}}",
+          "startedAt": "{{startedAtMs}}",
+          "running": "{{running}}",
+          "doneText": "时间到，点「完成本段 · 休息」"
+        },
+        {
+          "type": "metric",
+          "label": "已完成番茄",
+          "value": "{{pomodoroCount}} 个",
+          "sub": "累计专注 {{focusMinutesTotal}} 分钟 · 休息 {{breakMinutes}} 分钟",
+          "icon": "timer"
+        },
+        {
+          "type": "form",
+          "action": "startFocus",
+          "submitLabel": "开始专注 25 分钟",
+          "fields": [
+            { "name": "task", "label": "这次做什么", "inputType": "text", "placeholder": "比如：复习高数" }
+          ]
+        },
+        { "type": "action_button", "action": "finishFocus", "label": "完成本段 · 休息", "variant": "filled" },
+        { "type": "action_button", "action": "resetPomodoro", "label": "重置", "variant": "tonal" },
+        {
+          "type": "list",
+          "source": "sessions",
+          "titleField": "task",
+          "subField": "start",
+          "badgeField": "minutes",
+          "limit": 4,
+          "reverse": true,
+          "emptyText": "还没有完成记录，先开始一个番茄吧"
+        }
+      ]
+    },
+    "mobile": { "quickAction": "startFocus" },
+    "wear": { "summary": "{{pomodoroCount}} 个番茄 · {{phaseLabel}}", "primaryAction": "startFocus" }
+  }
+}
