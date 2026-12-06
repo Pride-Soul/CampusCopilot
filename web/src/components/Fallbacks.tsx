@@ -23,14 +23,24 @@ export function CopilotFallback({ layout, initialText }: { layout: 'side' | 'pag
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState(initialText ?? '');
   const [busy, setBusy] = useState(false);
-  const [intro, setIntro] = useState(true);
+  const [held, setHeld] = useState<Msg | null>(null);
   const autoSent = useRef(false);
+  const flushTimer = useRef(0);
 
-  // 标志进入时先播一次思考动画，再定格成静态图标
+  // 标志播完最后一段（箭头长满）后再把回复放进对话
+  const flush = () => {
+    window.clearTimeout(flushTimer.current);
+    if (!held) return;
+    setMsgs((prev) => [...prev, held]);
+    setHeld(null);
+  };
+
+  // 兜底：万一标志没回调，也不能把回复卡住
   useEffect(() => {
-    const t = window.setTimeout(() => setIntro(false), 1400);
-    return () => window.clearTimeout(t);
-  }, []);
+    if (!held) return;
+    flushTimer.current = window.setTimeout(flush, 2800);
+    return () => window.clearTimeout(flushTimer.current);
+  }, [held]);
 
   const send = async (raw: string) => {
     const message = raw.trim();
@@ -41,12 +51,9 @@ export function CopilotFallback({ layout, initialText }: { layout: 'side' | 'pag
     setMsgs((prev) => [...prev, { role: 'user', text: message }]);
     try {
       const res = await aiChat(message, history);
-      setMsgs((prev) => [
-        ...prev,
-        { role: 'ai', text: res.ok ? res.reply || '已执行' : res.error ?? '请求失败', calls: res.ok ? res.calls : undefined },
-      ]);
+      setHeld({ role: 'ai', text: res.ok ? res.reply || '已执行' : res.error ?? '请求失败', calls: res.ok ? res.calls : undefined });
     } catch (e) {
-      setMsgs((prev) => [...prev, { role: 'ai', text: e instanceof Error ? e.message : '请求失败' }]);
+      setHeld({ role: 'ai', text: e instanceof Error ? e.message : '请求失败' });
     }
     setBusy(false);
   };
@@ -61,7 +68,7 @@ export function CopilotFallback({ layout, initialText }: { layout: 'side' | 'pag
   return (
     <div className={layout === 'page' ? 'm3-copilot is-page' : 'm3-copilot'}>
       <header className="m3-copilot-head">
-        <ThinkingMark state={busy || intro ? 'thinking' : 'done'} size={layout === 'page' ? 64 : 44} tile />
+        <ThinkingMark state={busy ? 'thinking' : 'done'} size={layout === 'page' ? 64 : 44} tile onDone={flush} />
         <div className="m3-copilot-title">Copilot</div>
         {busy ? <div className="m3-copilot-status">正在思考 ···</div> : null}
       </header>
@@ -215,12 +222,25 @@ export function SyncModalFallback({ open, onClose }: { open: boolean; onClose():
         {err ? <p className="m3-metric-sub">{err}</p> : null}
         {preview && !err ? <p className="m3-metric-sub">预览模式未连接后端，无法生成二维码。</p> : null}
         <div className="m3-qr-list">
-          {urls.map((u) => (
-            <div key={u} className="m3-qr-item">
-              <QRCodeSVG value={u} size={160} />
-              <code className="m3-qr-url">{u}</code>
-            </div>
-          ))}
+          {urls.map((u) => {
+            // 扫码一律进手机视图，横屏时也不会被宽屏断点判成 pc
+            let mobileUrl = u;
+            try {
+              const url = new URL(u);
+              // 后端 /api/lan 固定返回 5173；按当前访问端口改写，预览/生产单端口也能扫
+              url.port = window.location.port;
+              url.searchParams.set('view', 'mobile');
+              mobileUrl = url.toString();
+            } catch {
+              /* 地址不合法时保留原样 */
+            }
+            return (
+              <div key={u} className="m3-qr-item">
+                <QRCodeSVG value={mobileUrl} size={160} />
+                <code className="m3-qr-url">{mobileUrl}</code>
+              </div>
+            );
+          })}
         </div>
         <button type="button" className="m3-btn-tonal" onClick={onClose}>
           关闭

@@ -8,6 +8,7 @@ import PageHeader from './components/PageHeader';
 import TodayPage from './components/TodayPage';
 import PluginsPage from './components/PluginsPage';
 import AccountSheet from './components/AccountSheet';
+import InstallPrompt from './components/InstallPrompt';
 import ToastHost from './components/ToastHost';
 import WatchFallback from './components/WatchFallback';
 import { AskBarFallback, CopilotFallback, PluginGeneratorFallback, SyncModalFallback } from './components/Fallbacks';
@@ -108,6 +109,7 @@ function Screens() {
               onOpenSync={wide ? () => setSyncOpen(true) : undefined}
             />
           )}
+          {page === 'today' ? <InstallPrompt /> : null}
           {body}
         </div>
         {/* 宽屏常驻右侧面板；进 #copilot 时主区已经是 Copilot 页，面板不再重复渲染 */}
