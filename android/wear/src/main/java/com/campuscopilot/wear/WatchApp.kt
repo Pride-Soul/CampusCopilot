@@ -47,6 +47,7 @@ fun WatchApp() {
     val connected by client.connected.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(pageCount = { 3 })
     var settings by remember { mutableStateOf(false) }
+    var pairing by remember { mutableStateOf(false) }
     var hiddenNoticeId by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
@@ -62,9 +63,18 @@ fun WatchApp() {
         }
     }
 
+    if (pairing) {
+        PairScreen(client = client, onClose = { pairing = false })
+        return
+    }
+
     if (settings) {
         SettingsScreen(
             initial = client.baseUrl,
+            onPair = {
+                settings = false
+                pairing = true
+            },
             onTest = { input, done -> client.test(input, done) },
             onSave = { input -> client.updateBaseUrl(input) },
             onClose = { settings = false },
@@ -75,7 +85,7 @@ fun WatchApp() {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
             when (page) {
-                0 -> SchedulePage(snapshot, connected, onSettings = { settings = true })
+                0 -> SchedulePage(snapshot, connected, onSettings = { pairing = true })
                 1 -> CopilotPage(
                     snapshot = snapshot,
                     connected = connected,
@@ -136,7 +146,7 @@ private fun SchedulePage(
             Label("共 ${snapshot.courses.size} 节课", MaterialTheme.typography.caption1, WearDim)
         }
         if (!connected) {
-            item { SettingsLink("未连接 · 设置", onSettings) }
+            item { SettingsLink("未连接 · 扫码连接", onSettings) }
         }
     }
 }

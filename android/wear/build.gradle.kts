@@ -38,5 +38,7 @@ dependencies {
     implementation("androidx.wear.compose:compose-material:1.7.2")
     implementation("androidx.wear.compose:compose-foundation:1.7.2")
 
+    implementation("com.google.zxing:core:3.5.3")
+
     debugImplementation("androidx.compose.ui:ui-tooling:1.7.2")
 }

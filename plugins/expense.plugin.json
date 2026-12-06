@@ -1,6 +1,6 @@
 {
   "id": "expense",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "type": "plugin",
   "name": "校园记账",
   "description": "记录每日消费，追踪月度预算",
@@ -11,11 +11,46 @@
     "monthTotal": 38,
     "budget": 1500,
     "records": [
-      { "id": "e1", "amount": 15, "category": "食堂", "note": "一食堂 · 热干面", "date": "2026-12-06", "time": "12:30" },
-      { "id": "e2", "amount": 8, "category": "超市", "note": "矿泉水 + 面包", "date": "2026-12-05", "time": "18:15" },
-      { "id": "e3", "amount": 15, "category": "食堂", "note": "二食堂 · 黄焖鸡", "date": "2026-12-05", "time": "12:20" },
-      { "id": "e4", "amount": 20, "category": "交通", "note": "共享单车月卡", "date": "2026-12-03", "time": "09:00" },
-      { "id": "e5", "amount": 12, "category": "学习", "note": "打印资料", "date": "2026-12-02", "time": "15:40" }
+      {
+        "id": "e1",
+        "amount": 15,
+        "category": "食堂",
+        "note": "一食堂 · 热干面",
+        "date": "2026-12-06",
+        "time": "12:30"
+      },
+      {
+        "id": "e2",
+        "amount": 8,
+        "category": "超市",
+        "note": "矿泉水 + 面包",
+        "date": "2026-12-05",
+        "time": "18:15"
+      },
+      {
+        "id": "e3",
+        "amount": 15,
+        "category": "食堂",
+        "note": "二食堂 · 黄焖鸡",
+        "date": "2026-12-05",
+        "time": "12:20"
+      },
+      {
+        "id": "e4",
+        "amount": 20,
+        "category": "交通",
+        "note": "共享单车月卡",
+        "date": "2026-12-03",
+        "time": "09:00"
+      },
+      {
+        "id": "e5",
+        "amount": 12,
+        "category": "学习",
+        "note": "打印资料",
+        "date": "2026-12-02",
+        "time": "15:40"
+      }
     ]
   },
   "actions": [
@@ -24,13 +59,53 @@
       "label": "记一笔",
       "description": "记一笔支出，amount 为金额（元），category 为 食堂/超市/交通/学习/娱乐 之一，note 为备注",
       "params": {
-        "amount": { "type": "number", "default": 15, "label": "金额" },
-        "category": { "type": "string", "default": "食堂", "label": "分类" },
-        "note": { "type": "string", "default": "", "label": "备注" }
+        "amount": {
+          "type": "number",
+          "default": 15,
+          "label": "金额"
+        },
+        "category": {
+          "type": "string",
+          "default": "食堂",
+          "label": "分类"
+        },
+        "note": {
+          "type": "string",
+          "default": "",
+          "label": "备注"
+        }
       },
       "mutation": {
-        "increment": { "monthTotal": "$params.amount" },
-        "append": { "records": { "amount": "$params.amount", "category": "$params.category", "note": "$params.note", "date": "$today", "time": "$now" } }
+        "increment": {
+          "monthTotal": "$params.amount"
+        },
+        "append": {
+          "records": {
+            "amount": "$params.amount",
+            "category": "$params.category",
+            "note": "$params.note",
+            "date": "$today",
+            "time": "$now"
+          }
+        }
+      }
+    },
+    {
+      "name": "removeExpense",
+      "label": "删除一笔",
+      "description": "按 id 删除一笔记错的支出，并从本月合计里扣掉",
+      "params": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "mutation": {
+        "increment": {
+          "monthTotal": "{{ -num(first(filter(records, 'id', params.id)).amount) }}"
+        },
+        "remove": {
+          "records": true
+        }
       }
     }
   ],
@@ -38,19 +113,89 @@
     "card": {
       "size": "2x2",
       "blocks": [
-        { "type": "metric", "label": "本月支出", "value": "¥{{monthTotal}}", "sub": "预算 ¥{{budget}}" },
-        { "type": "progress", "current": "{{monthTotal}}", "max": "{{budget}}" },
-        { "type": "form", "action": "addExpense", "submitLabel": "记一笔",
+        {
+          "type": "metric",
+          "label": "本月支出",
+          "value": "¥{{monthTotal}}",
+          "sub": "今天 ¥{{todayTotal}} · 预算剩 ¥{{left}}"
+        },
+        {
+          "type": "progress",
+          "current": "{{monthTotal}}",
+          "max": "{{budget}}"
+        },
+        {
+          "type": "form",
+          "action": "addExpense",
+          "submitLabel": "记一笔",
           "fields": [
-            { "name": "amount", "label": "金额", "inputType": "number", "placeholder": "15" },
-            { "name": "category", "label": "分类", "inputType": "select",
-              "options": ["食堂", "超市", "交通", "学习", "娱乐"] },
-            { "name": "note", "label": "备注", "inputType": "text", "placeholder": "可选" }
-          ] },
-        { "type": "list", "source": "records", "titleField": "note", "subField": "category", "badgeField": "amount", "reverse": true, "limit": 3 }
+            {
+              "name": "amount",
+              "label": "金额",
+              "inputType": "number",
+              "placeholder": "15"
+            },
+            {
+              "name": "category",
+              "label": "分类",
+              "inputType": "select",
+              "options": [
+                "食堂",
+                "超市",
+                "交通",
+                "学习",
+                "娱乐"
+              ]
+            },
+            {
+              "name": "note",
+              "label": "备注",
+              "inputType": "text",
+              "placeholder": "可选"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "source": "records",
+          "titleField": "note",
+          "subField": "category",
+          "badgeField": "amount",
+          "reverse": true,
+          "limit": 3
+        }
       ]
     },
-    "mobile": { "quickAction": "addExpense" },
-    "wear": { "summary": "本月 ¥{{monthTotal}}", "primaryAction": "addExpense" }
-  }
+    "mobile": {
+      "quickAction": "addExpense"
+    },
+    "wear": {
+      "summary": "本月 ¥{{monthTotal}}",
+      "primaryAction": "addExpense"
+    }
+  },
+  "computed": {
+    "left": "round(budget - monthTotal, 2)",
+    "leftPct": "pct(budget - monthTotal, budget)",
+    "todayTotal": "sum(filter(records, 'date', today()), 'amount')"
+  },
+  "resets": [
+    {
+      "every": "month",
+      "mutation": {
+        "set": {
+          "monthTotal": 0
+        }
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "on": {
+        "when": "leftPct < 10"
+      },
+      "notify": "本月预算只剩 {{leftPct}}%（¥{{left}}），悠着点花",
+      "once": "month"
+    }
+  ]
 }

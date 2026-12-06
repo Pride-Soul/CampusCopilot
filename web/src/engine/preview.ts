@@ -1,10 +1,10 @@
 /**
  * 预览数据源：后端未就绪时，用 fixtures 在浏览器里跑通同一套界面。
- * 动作执行按 SPEC 5.3 / 5.4 的表达式与 4 种 mutation 实现，仅用于预览，不替代服务端。
+ * 动作执行用 shared/mutation.ts，和服务端同一份实现；仅用于预览，不替代服务端。
  */
-import type { ActivityItem, AppState, Device, Mutation, PluginsPayload, Presence } from '../../../shared/types';
+import type { ActivityItem, AppState, Device, PluginsPayload, Presence } from '../../../shared/types';
 import { FIXTURE_PLUGINS, FIXTURE_PRESETS, FIXTURE_PROVIDERS, buildFixtureState } from './fixtures';
-import { getPath } from './template';
+import { applyAction } from '../../../shared/mutation';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const nowTime = () => {
@@ -12,55 +12,7 @@ const nowTime = () => {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 const nowClock = () => `${nowTime()}:${pad(new Date().getSeconds())}`;
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
-const round2 = (n: number) => Math.round(n * 100) / 100;
 const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-
-export function applyMutation(
-  data: Record<string, any>,
-  m: Mutation,
-  params: Record<string, unknown> = {},
-): Record<string, any> {
-  const next = structuredClone(data);
-  const pick = (field: string) => {
-    const arr = getPath(next, field);
-    return Array.isArray(arr) && arr.length ? arr[Math.floor(Math.random() * arr.length)] : null;
-  };
-  const expr = (raw: unknown): unknown => {
-    if (typeof raw !== 'string') return raw;
-    if (raw === '$now') return nowTime();
-    if (raw === '$today') return today();
-    if (raw.startsWith('$params.')) return params[raw.slice(8)];
-    if (raw.startsWith('$data.')) return getPath(next, raw.slice(6));
-    if (raw.startsWith('$pick.')) return pick(raw.slice(6));
-    return raw;
-  };
-
-  for (const [k, v] of Object.entries(m.set ?? {})) next[k] = expr(v);
-  for (const [k, v] of Object.entries(m.increment ?? {})) {
-    const cur = Number(next[k] ?? 0);
-    const add = Number(expr(v));
-    if (Number.isNaN(cur) || Number.isNaN(add)) throw new Error(`字段 ${k} 不是数字`);
-    next[k] = round2(cur + add);
-  }
-  for (const [k, tpl] of Object.entries(m.append ?? {})) {
-    const arr = Array.isArray(next[k]) ? (next[k] as Record<string, unknown>[]) : [];
-    const item: Record<string, unknown> = {};
-    for (const [ik, iv] of Object.entries(tpl)) item[ik] = expr(iv);
-    if (item.id === undefined) item.id = uid();
-    next[k] = [...arr, item].slice(-200);
-  }
-  for (const [k, field] of Object.entries(m.toggleItem ?? {})) {
-    const arr = next[k];
-    const item = Array.isArray(arr) ? arr.find((x: any) => String(x.id) === String(params.id)) : undefined;
-    if (!item) throw new Error('找不到要操作的条目');
-    item[field] = !item[field];
-  }
-  return next;
-}
 
 export interface PreviewSnapshot {
   plugins: PluginsPayload;
@@ -158,7 +110,7 @@ export function createPreviewStore(device: Device): PreviewStore {
         if (args[k] === undefined && d.default !== undefined) args[k] = d.default;
         if (args[k] !== undefined && d.type === 'number') args[k] = Number(args[k]);
       }
-      bump({ data: { ...state.data, [pluginId]: applyMutation(state.data[pluginId] ?? {}, def.mutation, args) } });
+      bump({ data: { ...state.data, [pluginId]: applyAction(state.data[pluginId] ?? {}, def, args) } });
       push({ kind: 'action', source: device, text: `${p.name} · ${def.label}`, pluginId });
       if (def.emits) {
         for (const sub of FIXTURE_PLUGINS) {

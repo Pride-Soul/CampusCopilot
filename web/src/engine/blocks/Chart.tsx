@@ -1,5 +1,5 @@
 import type { Block } from '../../../../shared/types';
-import { getPath } from '../template';
+import { resolveSource } from '../template';
 import type { BlockProps } from './types';
 
 type ChartBlock = Extract<Block, { type: 'chart' }>;
@@ -7,7 +7,7 @@ type ChartBlock = Extract<Block, { type: 'chart' }>;
 /** 纯 SVG 小图，不使用任何图表库（SPEC 5.5） */
 export default function Chart({ block, ctx }: BlockProps) {
   const b = block as ChartBlock;
-  const raw = getPath(ctx, b.source);
+  const raw = resolveSource(b.source, ctx);
   const rows = Array.isArray(raw) ? raw.slice(-(b.limit ?? 7)) : [];
   if (!rows.length) return <div className="m3-list-empty">暂无数据</div>;
 

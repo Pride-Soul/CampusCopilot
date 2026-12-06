@@ -5,7 +5,7 @@
  * - 只接受 version 不小于当前值的状态，避免重置/重启后把新状态当过期数据丢掉。
  */
 import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { ActivityItem, AiCallResult, AppState, ChatResponse, GenerateResponse, PluginsPayload, Presence } from '../../../shared/types';
+import type { ActivityItem, AiCallResult, AppState, ChatResponse, GenerateResponse, PluginsPayload, Presence, ThinkMode } from '../../../shared/types';
 
 const view = new URLSearchParams(window.location.search).get('view');
 const coarse = window.matchMedia('(pointer: coarse)').matches;
@@ -176,13 +176,16 @@ export const setCards = (cards: string[]) =>
 export const setSchool = (providerId: string) =>
   post<StateReply>('/api/layout', { bindings: { campus: providerId }, source: DEVICE }).then((r) => r.state);
 
+export const importProviderData = (providerId: string, data: Record<string, unknown>) =>
+  post<StateReply>(`/api/providers/${providerId}/import`, { data, source: DEVICE }).then((r) => r.state);
+
 export const transcribe = (audio: string) =>
   post<{ ok: true; text: string }>('/api/voice/asr', { audio, format: 'wav' }).then((r) => r.text);
 
 export const resetDemo = () => post<StateReply>('/api/reset', { source: DEVICE }).then((r) => r.state);
 
-export const aiChat = (message: string, history: { role: string; content: string }[]) =>
-  postSoft<ChatResponse>('/api/ai/chat', { message, history, source: DEVICE });
+export const aiChat = (message: string, history: { role: string; content: string }[], mode?: ThinkMode) =>
+  postSoft<ChatResponse>('/api/ai/chat', { message, history, mode, source: DEVICE });
 
 export interface ChatStreamHandlers {
   onDelta?(text: string): void;
@@ -232,11 +235,12 @@ export async function aiChatStream(
   message: string,
   history: { role: string; content: string }[],
   handlers: ChatStreamHandlers = {},
+  mode?: ThinkMode,
 ): Promise<ChatResponse> {
   const r = await fetch('/api/ai/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, history, source: DEVICE, stream: true }),
+    body: JSON.stringify({ message, history, mode, source: DEVICE, stream: true }),
   });
   if (!r.ok) {
     const j = (await r.json().catch(() => null)) as { error?: string } | null;

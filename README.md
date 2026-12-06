@@ -89,3 +89,19 @@ npm run dev
 | [TRAE_PROMPTS.md](TRAE_PROMPTS.md) | 分角色 × 分时段 TRAE 复制即用指令手册与排错急救指令 |
 | [.trae/rules/project_rules.md](.trae/rules/project_rules.md) | TRAE 自动读取的项目硬规则（目录隔离、禁止装新包、技术栈红线） |
 | [docs/DEV_SETUP.md](docs/DEV_SETUP.md) | 给全员的开发环境部署指南、依赖缓存步骤与群通知模板 |
+
+### 华农学校包同步
+
+1. 在桌面 Chrome 打开 `chrome://extensions`，启用开发者模式，选择「加载已解压的扩展程序」，选中本仓库的 `extension/hzau` 文件夹。
+2. 启动 CampusCopilot。在「插件 → 学校数据」选中华中农业大学，选择学年和学期，再点击 Chrome 工具栏的「CampusCopilot 华农同步」图标。
+3. 扩展会打开教育教学门户和健康云。首次使用或会话失效时，请分别在这些官方标签页完成登录。保留原来的 CampusCopilot 插件页，已通过校验的查询结果会自动保存到当前实例。页面会显示每项的同步结果。真实数据请仅同步到自己的 CampusCopilot 实例。
+
+学校包同时提供官方校历、作息和攻略入口。自动匹配的教学起始日期来自华农 2026–2027 学年校历。其他学期可以在导入课表前先导入对应校历。
+
+
+#### Android 手机
+
+用 Android Studio 打开 `android/`，运行 `phone` 模块，或执行 `./gradlew :phone:assembleDebug` 构建 APK。
+首次打开手机应用时，填入你自己的 CampusCopilot 网页地址。使用局域网地址时，手机与运行 CampusCopilot 的电脑需位于同一网络。
+
+进入「插件 → 学校数据」，选择学期，点击「登录并同步学校数据」。在应用内出现的学校官方页面完成登录，应用会接着查询课表、考试、成绩、体育成绩和环湖跑，并将结果自动导回学校包。校历和攻略仍可直接查看。

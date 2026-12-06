@@ -108,6 +108,16 @@ class WatchClient(context: Context) {
         }
     }
 
+    /** 手机扫码提交的地址：同步测试 /api/health，成功才保存。只能在后台线程调用。 */
+    fun testAndSaveBlocking(input: String): String? {
+        val url = normalize(input) ?: return "地址格式不正确"
+        val ok = runCatching {
+            JSONObject(readFrom(url, "/api/health")).optBoolean("ok", false)
+        }.getOrDefault(false)
+        if (!ok) return "连不上 $url，检查 IP、端口和热点"
+        return updateBaseUrl(url)
+    }
+
     fun runAction(pluginId: String, action: String) {
         if (pluginId.isBlank() || action.isBlank()) return
         scope.launch {

@@ -11,6 +11,15 @@ export interface PageHeaderProps {
   onOpenSync?(): void;
 }
 
+function greeting(now = new Date()): string {
+  const h = now.getHours();
+  if (h < 5) return '夜深了';
+  if (h < 11) return '早上好';
+  if (h < 13) return '中午好';
+  if (h < 18) return '下午好';
+  return '晚上好';
+}
+
 export default function PageHeader({ title, subtitle, onOpenAccount, onOpenSync }: PageHeaderProps) {
   const { state, plugins, connected, presence, preview, resetDemo } = useBoard();
   const timer = useRef<number | null>(null);
@@ -18,8 +27,10 @@ export default function PageHeader({ title, subtitle, onOpenAccount, onOpenSync 
   const campus = campusId ? state?.data[campusId] : undefined;
   const school = plugins?.providers.find((p) => p.id === campusId)?.name;
 
-  const headTitle = title ?? (campus?.dateLabel as string | undefined) ?? '今日生活';
-  const headSub = subtitle ?? (campus ? [campus.weekLabel, school].filter(Boolean).join(' · ') : undefined);
+  // 今日页（不传 title）用问候语当标题，日期、周次、学校放到副标题
+  const headTitle = title ?? greeting();
+  const headSub =
+    subtitle ?? (title ? undefined : [campus?.dateLabel, campus?.weekLabel, school].filter(Boolean).join(' · ') || undefined);
   const chipText = preview ? '预览模式 · 未连接后端' : connected ? `已同步 · ${presence.total}` : '离线 · 已缓存';
 
   // 隐藏的重置入口：长按标题 2 秒

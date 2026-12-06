@@ -36,6 +36,7 @@ import androidx.wear.compose.material.Text
 @Composable
 fun SettingsScreen(
     initial: String,
+    onPair: () -> Unit,
     onTest: (String, (Boolean, String) -> Unit) -> Unit,
     onSave: (String) -> String?,
     onClose: () -> Unit,
@@ -54,8 +55,13 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.Center,
     ) {
         Text("连接电脑", style = MaterialTheme.typography.title2, color = Color.White)
+        Chip(
+            onClick = onPair,
+            label = { Text("手机扫码连接") },
+            modifier = Modifier.padding(top = 6.dp),
+        )
         Text(
-            "同一 Wi-Fi，填电脑 IP:3001",
+            "或手动填电脑 IP:3001",
             style = MaterialTheme.typography.caption1,
             color = WearDim,
             textAlign = TextAlign.Center,

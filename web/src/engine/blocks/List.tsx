@@ -1,12 +1,12 @@
 import type { Block } from '../../../../shared/types';
-import { getPath } from '../template';
+import { resolveSource } from '../template';
 import type { BlockProps } from './types';
 
 type ListBlock = Extract<Block, { type: 'list' }>;
 
 export default function List({ block, ctx, onAction }: BlockProps) {
   const b = block as ListBlock;
-  const raw = getPath(ctx, b.source);
+  const raw = resolveSource(b.source, ctx);
   const all = Array.isArray(raw) ? raw : [];
   const items = (b.reverse ? [...all].reverse() : all).slice(0, b.limit ?? 5);
   if (!items.length) return <div className="m3-list-empty">{b.emptyText ?? '暂无内容'}</div>;
@@ -22,11 +22,21 @@ export default function List({ block, ctx, onAction }: BlockProps) {
         const id = obj ? obj.id : undefined;
         const body = (
           <>
+            {b.doneField ? (
+              <span className="material-symbols-rounded m3-list-check" aria-hidden="true">
+                {done ? 'check_circle' : 'radio_button_unchecked'}
+              </span>
+            ) : null}
             <span className="m3-list-main">
               <span className="m3-list-title">{title}</span>
               {sub !== undefined && sub !== null ? <span className="m3-list-sub">{String(sub)}</span> : null}
             </span>
             {badge !== undefined && badge !== null ? <span className="m3-chip">{String(badge)}</span> : null}
+            {b.itemAction && !b.doneField ? (
+              <span className="material-symbols-rounded m3-list-chevron" aria-hidden="true">
+                chevron_right
+              </span>
+            ) : null}
           </>
         );
         return (

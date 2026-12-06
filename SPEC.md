@@ -149,17 +149,17 @@ dist/
 
 ## 3. 目录与负责人
 
-| 路径 | 负责人 | 说明 |
-| :--- | :--- | :--- |
-| `package.json` `tsconfig.json` `.gitignore` `.env.example` `SPEC.md` `shared/` | A | 契约与工程配置 |
-| `server/index.ts` `server/registry.ts` `server/store.ts` `server/mutation.ts` `server/bus.ts` `server/voice.ts` | A | 平台核心 |
-| `server/campus/**` | A（C 提供字段需求） | 学校包适配器：由校历和原始数据计算实时字段 |
-| `server/ai/**` | D | AI 链路与提示词 |
-| `web/index.html` `web/vite.config.ts` `web/src/api/client.ts` | A 创建，B 维护 | |
-| `web/src/**`（除下面两项） | B | 前端底座、主题、渲染引擎、看板 |
-| `web/src/ai/**` `web/src/devices/**` | D | Copilot 页 / 面板、造插件卡、问问输入条、手表、扫码 |
-| `plugins/*.json` `presets/*.json` | C | 只写 JSON |
-| `docs/**` | D（`docs/slides/` 归 C） | 文档、路演 |
+| 路径                                                                                                              | 负责人                   | 说明                              |
+|:--------------------------------------------------------------------------------------------------------------- |:--------------------- |:------------------------------- |
+| `package.json` `tsconfig.json` `.gitignore` `.env.example` `SPEC.md` `shared/`                                  | A                     | 契约与工程配置                         |
+| `server/index.ts` `server/registry.ts` `server/store.ts` `server/mutation.ts` `server/bus.ts` `server/voice.ts` | A                     | 平台核心                            |
+| `server/campus/**`                                                                                              | A（C 提供字段需求）           | 学校包适配器：由校历和原始数据计算实时字段           |
+| `server/ai/**`                                                                                                  | D                     | AI 链路与提示词                       |
+| `web/index.html` `web/vite.config.ts` `web/src/api/client.ts`                                                   | A 创建，B 维护             |                                 |
+| `web/src/**`（除下面两项）                                                                                             | B                     | 前端底座、主题、渲染引擎、看板                 |
+| `web/src/ai/**` `web/src/devices/**`                                                                            | D                     | Copilot 页 / 面板、造插件卡、问问输入条、手表、扫码 |
+| `plugins/*.json` `presets/*.json`                                                                               | C                     | 只写 JSON                         |
+| `docs/**`                                                                                                       | D（`docs/slides/` 归 C） | 文档、路演                           |
 
 **骨架桩**：A 在骨架阶段创建以下文件的最小可运行版本（只有正确的导出名和「待实现」占位），之后归 D 填充：
 
@@ -310,15 +310,15 @@ export type GenerateResponse =
 
 执行动作时，先用 `ActionDef.params` 的 `default` 补齐缺省参数，再按 `type` 转换（`number` → `Number()`）。mutation 里的字符串值支持以下表达式（**必须是整个字符串**，不支持拼接）：
 
-| 表达式 | 结果 |
-| :--- | :--- |
-| `$params.<名>` | 本次调用的参数 |
-| `$now` | 当前时间 `HH:mm` |
-| `$today` | 当前日期 `YYYY-MM-DD` |
-| `$nowMs` | 当前时间戳（毫秒，用于倒计时起点） |
-| `$pick.<数组字段>` | 从本插件数据的该数组里随机取一个元素 |
-| `$data.<字段>` | 本插件当前数据的字段值（读取的是本次 `set` / `increment` 执行之后的值） |
-| 其他字符串、数字、布尔 | 原样写入 |
+| 表达式            | 结果                                             |
+|:-------------- |:---------------------------------------------- |
+| `$params.<名>`  | 本次调用的参数                                        |
+| `$now`         | 当前时间 `HH:mm`                                   |
+| `$today`       | 当前日期 `YYYY-MM-DD`                              |
+| `$nowMs`       | 当前时间戳（毫秒，用于倒计时起点）                              |
+| `$pick.<数组字段>` | 从本插件数据的该数组里随机取一个元素                             |
+| `$data.<字段>`   | 本插件当前数据的字段值（读取的是本次 `set` / `increment` 执行之后的值） |
+| 其他字符串、数字、布尔    | 原样写入                                           |
 
 ### 5.4 声明式 mutation（4 种原子操作，按此顺序执行）
 
@@ -336,15 +336,15 @@ export type GenerateResponse =
 
 ### 5.5 七种 UI 积木（`views.card.blocks`）
 
-| type | 必填 | 可选 | 渲染 |
-| :--- | :--- | :--- | :--- |
-| `metric` | `label` `value` | `sub` `icon` | 小标签 + 超大数字/文字 + 副标题，均支持模板 |
-| `countdown` | `minutes` | `startedAt` `running` `label` `doneText` | 大号倒计时。`minutes` 为总分钟数；`running` 为真且 `startedAt` 为毫秒时间戳时按剩余时间实时递减，归零显示 `doneText`（默认「时间到」）；未运行且未开始时显示完整时长 |
-| `progress` | `current` `max` | `label` | 胶囊进度条，右侧显示百分比，超过 100% 封顶 |
-| `list` | `source` | `titleField` `subField` `badgeField` `doneField` `itemAction` `limit`(默认5) `reverse` `emptyText` | 列表。元素是字符串时直接显示；`doneField` 为真时显示勾选态 + 删除线；有 `itemAction` 时点击元素调用该动作并传 `{ id: item.id }` |
-| `form` | `action` `fields` | `submitLabel` | 行内表单；`number` 字段转数字；第一个字段为空时不提交；提交后清空 |
-| `chart` | `source` `xField` `yField` | `chartType`(`bar`默认/`line`) `limit`(默认7) | 纯 SVG 小图，不使用任何图表库 |
-| `action_button` | `action` `label` | `params` `variant`(`filled`默认/`tonal`) | 胶囊按钮，调用动作；**连续多个按钮横向排成一行** |
+| type            | 必填                         | 可选                                                                                               | 渲染                                                                                                       |
+|:--------------- |:-------------------------- |:------------------------------------------------------------------------------------------------ |:-------------------------------------------------------------------------------------------------------- |
+| `metric`        | `label` `value`            | `sub` `icon`                                                                                     | 小标签 + 超大数字/文字 + 副标题，均支持模板                                                                                |
+| `countdown`     | `minutes`                  | `startedAt` `running` `label` `doneText`                                                         | 大号倒计时。`minutes` 为总分钟数；`running` 为真且 `startedAt` 为毫秒时间戳时按剩余时间实时递减，归零显示 `doneText`（默认「时间到」）；未运行且未开始时显示完整时长 |
+| `progress`      | `current` `max`            | `label`                                                                                          | 胶囊进度条，右侧显示百分比，超过 100% 封顶                                                                                 |
+| `list`          | `source`                   | `titleField` `subField` `badgeField` `doneField` `itemAction` `limit`(默认5) `reverse` `emptyText` | 列表。元素是字符串时直接显示；`doneField` 为真时显示勾选态 + 删除线；有 `itemAction` 时点击元素调用该动作并传 `{ id: item.id }`                  |
+| `form`          | `action` `fields`          | `submitLabel`                                                                                    | 行内表单；`number` 字段转数字；第一个字段为空时不提交；提交后清空                                                                    |
+| `chart`         | `source` `xField` `yField` | `chartType`(`bar`默认/`line`) `limit`(默认7)                                                         | 纯 SVG 小图，不使用任何图表库                                                                                        |
+| `action_button` | `action` `label`           | `params` `variant`(`filled`默认/`tonal`)                                                           | 胶囊按钮，调用动作；**连续多个按钮横向排成一行**                                                                               |
 
 卡片尺寸 `size`：`1x1`、`2x1`（默认）、`2x2`。
 
@@ -354,7 +354,7 @@ export type GenerateResponse =
 
 ### 6.1 学校包（Provider）：`plugins/hzau-core.provider.json`
 
-**一所学校 = 一个可载入的学校包**。只用 5 类数据：**校历、课表、成绩、考试、体育**。字段与「日在狮山」客户端一致；学生个人数据（课表/成绩/考试/体育）**不做模拟统一身份认证登录**（学校明令禁止），学校包自带同结构的演示数据，真实数据由学生本人在官方页面登录后通过 `POST /api/providers/:id/import` 导入。
+**一所学校 = 一个可载入的学校包**。只用 5 类数据：**校历、课表、成绩、考试、体育**。字段与「日在狮山」客户端一致；学生个人数据（课表/成绩/考试/体育）**可以做模拟统一身份认证登录**，学校包自带同结构的演示数据，真实数据由学生本人在官方页面登录后通过 `POST /api/providers/:id/import` 导入。
 
 ```json
 {
@@ -389,13 +389,13 @@ export type GenerateResponse =
 
 **适配器 `server/campus/derive.ts`（A 实现）**：`getState()` 返回 provider 数据时，按 `adapter` 名调用 `deriveCampus(data, now)`，把下表字段合并进去（原始字段保留）。插件只读这些派生字段，不自己算日期。
 
-| 派生字段 | 含义 |
-| :--- | :--- |
-| `week` `weekLabel` `dateLabel` | 由 `teachingStart` 算出的教学周；`"第 14 周 · 周六"`；假期显示 `"假期中 · 周X"` |
-| `courseDayLabel` `todayCourses` `todayCount` `nextCourseText` | 今天还有没上完的课就显示今天，否则显示**下一个有课的日子**（`明天`/`周一`…）；元素 `{ id, title, time, room, teacher, status }`，status 为 已结束/进行中/未开始 |
-| `gpa` `totalCredits` | 学分加权绩点（两位小数）；总学分 |
-| `upcomingExams` `examCount` `nextExamText` | 未结束的考试按时间排序，带 `countdown`：`还有 N 天`/`今天`/`进行中`/`时间待公布` |
-| `sportsCourse` `sportsScore` `sportsItems` `runningCount` `runningTarget` | 最近一门体育课、总评（`termScore` 或 `termGrade`）、各项目；环湖跑次数/目标 |
+| 派生字段                                                                      | 含义                                                                                                               |
+|:------------------------------------------------------------------------- |:---------------------------------------------------------------------------------------------------------------- |
+| `week` `weekLabel` `dateLabel`                                            | 由 `teachingStart` 算出的教学周；`"第 14 周 · 周六"`；假期显示 `"假期中 · 周X"`                                                       |
+| `courseDayLabel` `todayCourses` `todayCount` `nextCourseText`             | 今天还有没上完的课就显示今天，否则显示**下一个有课的日子**（`明天`/`周一`…）；元素 `{ id, title, time, room, teacher, status }`，status 为 已结束/进行中/未开始 |
+| `gpa` `totalCredits`                                                      | 学分加权绩点（两位小数）；总学分                                                                                                 |
+| `upcomingExams` `examCount` `nextExamText`                                | 未结束的考试按时间排序，带 `countdown`：`还有 N 天`/`今天`/`进行中`/`时间待公布`                                                            |
+| `sportsCourse` `sportsScore` `sportsItems` `runningCount` `runningTarget` | 最近一门体育课、总评（`termScore` 或 `termGrade`）、各项目；环湖跑次数/目标                                                               |
 
 - 派生字段随时间变化：后端每 60 秒比较一次，有变化就广播 `state`。
 - 第二所学校（如 `demo-univ-core.provider.json`，名称「示例大学」）用同样 schema，即可证明「换学校只换数据包」。
@@ -502,14 +502,14 @@ export type GenerateResponse =
 
 校园插件一律 `dependsOn: ["campus"]`，只读第 6.1 节的派生字段，**id 以 `campus-` 开头，不写学校名**（换学校时插件不变）。
 
-| id | 要点 |
-| :--- | :--- |
-| `campus-schedule` | metric `"{{campus.courseDayLabel}}的课 · {{campus.weekLabel}}"` / `"{{campus.todayCount}} 节"`；list 读 `campus.todayCourses`（badge 为 room）；动作 `endClass`（「模拟下课」）`set lastClassEnd: "$now"` 并 `emits: "schedule.class_ended"`；`size: "2x2"` |
-| `campus-exams` | metric `"{{campus.examCount}} 场"`，sub `"最近：{{campus.nextExamText}}"`；list 读 `campus.upcomingExams`（title=course、sub=time、badge=countdown）；无动作 |
-| `campus-grades` | metric 显示 `campus.gpa`，sub `"已修 {{campus.totalCredits}} 学分"`；chart(bar) 与 list 读 `campus.scores`（xField name、yField value）；无动作；`size: "2x2"` |
-| `campus-sports` | metric `campus.sportsScore`（label 为 sportsCourse）；progress `runningCount/runningTarget`；list 读 `campus.sportsItems` |
-| `expense` | 数据 `monthTotal`、`budget`、`records`；动作 `addExpense`（`amount` 数字、`category` 字符串、`note` 字符串），`increment monthTotal` + `append records`（含 `date: "$today"`）；form 的 category 用 select（食堂/超市/交通/学习/娱乐） |
-| `canteen-roulette` | 数据 `options`（食堂/窗口名，**不确定是否真实存在就用通用名**，如「一食堂 · 热干面」）、`today`、`history`；动作 `spin`：`set today = "$pick.options"`，`append history { name: "$data.today", time: "$now" }` |
+| id                 | 要点                                                                                                                                                                                                                                     |
+|:------------------ |:-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `campus-schedule`  | metric `"{{campus.courseDayLabel}}的课 · {{campus.weekLabel}}"` / `"{{campus.todayCount}} 节"`；list 读 `campus.todayCourses`（badge 为 room）；动作 `endClass`（「模拟下课」）`set lastClassEnd: "$now"` 并 `emits: "schedule.class_ended"`；`size: "2x2"` |
+| `campus-exams`     | metric `"{{campus.examCount}} 场"`，sub `"最近：{{campus.nextExamText}}"`；list 读 `campus.upcomingExams`（title=course、sub=time、badge=countdown）；无动作                                                                                          |
+| `campus-grades`    | metric 显示 `campus.gpa`，sub `"已修 {{campus.totalCredits}} 学分"`；chart(bar) 与 list 读 `campus.scores`（xField name、yField value）；无动作；`size: "2x2"`                                                                                           |
+| `campus-sports`    | metric `campus.sportsScore`（label 为 sportsCourse）；progress `runningCount/runningTarget`；list 读 `campus.sportsItems`                                                                                                                    |
+| `expense`          | 数据 `monthTotal`、`budget`、`records`；动作 `addExpense`（`amount` 数字、`category` 字符串、`note` 字符串），`increment monthTotal` + `append records`（含 `date: "$today"`）；form 的 category 用 select（食堂/超市/交通/学习/娱乐）                                       |
+| `canteen-roulette` | 数据 `options`（食堂/窗口名，**不确定是否真实存在就用通用名**，如「一食堂 · 热干面」）、`today`、`history`；动作 `spin`：`set today = "$pick.options"`，`append history { name: "$data.today", time: "$now" }`                                                                  |
 
 ---
 
@@ -587,20 +587,20 @@ export type GenerateResponse =
 
 所有响应为 JSON。失败统一 HTTP 400 + `{ ok: false, error }`。
 
-| 方法 | 路径 | 请求体 | 响应 |
-| :--- | :--- | :--- | :--- |
-| GET | `/api/health` | — | `{ ok: true }` |
-| GET | `/api/plugins` | — | `PluginsPayload` |
-| GET | `/api/state` | — | `AppState` |
-| POST | `/api/plugins/:id/actions/:action` | `{ params?: {}, source?: Device }` | `{ ok: true, state: AppState }` |
-| POST | `/api/layout` | `{ presetId }`、`{ cards: string[] }` 或 `{ bindings: { campus: "<provider id>" } }`，可带 `source` | `{ ok: true, state }`；bindings 指向的 provider 必须 `provides` 该能力 |
-| POST | `/api/providers/:id/import` | `{ data: { courses?, scores?, exams?, sports?, calendar?, periods? } }` | `{ ok: true, state }`；只允许覆盖 `initialData` 里已有的顶层字段，其他字段报错 |
-| POST | `/api/voice/asr` | `{ audio: base64, format: "wav" }` | `{ ok: true, text }`；后端转发到 `VOICE_ASR_URL`（请求体 `{audio, format}` → `{text}`），20 秒超时，音频上限 4MB |
-| POST | `/api/reset` | — | `{ ok: true, state }`。删除 `plugins/generated/*.json`，重载插件，按 `initialData` 重建全部数据，布局回到 `DEFAULT_PRESET` |
-| GET | `/api/lan` | — | `{ urls: ["http://192.168.x.x:5173", ...] }`，列出所有非内部 IPv4 |
-| POST | `/api/ai/chat` | `{ message, history?: {role,content}[], source?, stream? }` | `ChatResponse`（第 10 节）；`stream: true` 时改为 SSE（10.3.1） |
-| POST | `/api/ai/generate-plugin` | `{ prompt, source?, stream? }` | `GenerateResponse`（第 10 节）；`stream: true` 时改为 SSE（10.4） |
-| GET | `/api/ai/status` | — | `{ ok: true, configured: boolean, model: string }`（只返回模型名，**绝不返回 API Key**；D 实现，P1） |
+| 方法   | 路径                                 | 请求体                                                                                            | 响应                                                                                                    |
+|:---- |:---------------------------------- |:---------------------------------------------------------------------------------------------- |:----------------------------------------------------------------------------------------------------- |
+| GET  | `/api/health`                      | —                                                                                              | `{ ok: true }`                                                                                        |
+| GET  | `/api/plugins`                     | —                                                                                              | `PluginsPayload`                                                                                      |
+| GET  | `/api/state`                       | —                                                                                              | `AppState`                                                                                            |
+| POST | `/api/plugins/:id/actions/:action` | `{ params?: {}, source?: Device }`                                                             | `{ ok: true, state: AppState }`                                                                       |
+| POST | `/api/layout`                      | `{ presetId }`、`{ cards: string[] }` 或 `{ bindings: { campus: "<provider id>" } }`，可带 `source` | `{ ok: true, state }`；bindings 指向的 provider 必须 `provides` 该能力                                         |
+| POST | `/api/providers/:id/import`        | `{ data: { courses?, scores?, exams?, sports?, calendar?, periods? } }`                        | `{ ok: true, state }`；只允许覆盖 `initialData` 里已有的顶层字段，其他字段报错                                             |
+| POST | `/api/voice/asr`                   | `{ audio: base64, format: "wav" }`                                                             | `{ ok: true, text }`；后端转发到 `VOICE_ASR_URL`（请求体 `{audio, format}` → `{text}`），20 秒超时，音频上限 4MB          |
+| POST | `/api/reset`                       | —                                                                                              | `{ ok: true, state }`。删除 `plugins/generated/*.json`，重载插件，按 `initialData` 重建全部数据，布局回到 `DEFAULT_PRESET` |
+| GET  | `/api/lan`                         | —                                                                                              | `{ urls: ["http://192.168.x.x:5173", ...] }`，列出所有非内部 IPv4                                             |
+| POST | `/api/ai/chat`                     | `{ message, history?: {role,content}[], source?, stream? }`                                    | `ChatResponse`（第 10 节）；`stream: true` 时改为 SSE（10.3.1）                                                 |
+| POST | `/api/ai/generate-plugin`          | `{ prompt, source?, stream? }`                                                                 | `GenerateResponse`（第 10 节）；`stream: true` 时改为 SSE（10.4）                                               |
+| GET  | `/api/ai/status`                   | —                                                                                              | `{ ok: true, configured: boolean, model: string }`（只返回模型名，**绝不返回 API Key**；D 实现，P1）                   |
 
 ### 9.2 SSE：`GET /api/events?device=pc|mobile|watch`
 
@@ -609,13 +609,13 @@ export type GenerateResponse =
 - **每 10 秒发送具名事件 `event: ping`**（不是注释行）。原因：后端重启后，经过 Vite 代理的旧连接可能「看起来连着但永远收不到数据」，前端要靠 ping 判断连接已死（见第 11.2 节看门狗）。
 - 事件名与数据：
 
-| event | data |
-| :--- | :--- |
-| `state` | 完整 `AppState` |
-| `plugins` | 完整 `PluginsPayload`（插件增删改、重置时） |
-| `toast` | 一条 `ActivityItem` |
-| `presence` | `Presence`（有设备连接或断开时） |
-| `ping` | 时间戳（每 10 秒） |
+| event      | data                           |
+|:---------- |:------------------------------ |
+| `state`    | 完整 `AppState`                  |
+| `plugins`  | 完整 `PluginsPayload`（插件增删改、重置时） |
+| `toast`    | 一条 `ActivityItem`              |
+| `presence` | `Presence`（有设备连接或断开时）          |
+| `ping`     | 时间戳（每 10 秒）                    |
 
 格式：`event: state\ndata: <JSON>\n\n`。
 
@@ -736,13 +736,13 @@ export function extractJson(text: string): any;   // 失败抛出 Error
 
 请求体带 `stream: true` 时，响应改为 `text/event-stream; charset=utf-8`，逐条发送 `event: <name>\ndata: <JSON>\n\n`。不带 `stream` 时仍返回上面的完整 `ChatResponse`。
 
-| event | data | 说明 |
-| :--- | :--- | :--- |
-| `delta` | `{ "text": "新增的回复文字" }` | 从 JSON 的 `reply` 字段增量解析，只推文字，不推原始 JSON 片段 |
-| `status` | `{ "text": "正在执行动作…" }` | 阶段提示 |
-| `call` | `{ "call": AiCallResult }` | 每执行完一个动作立即推送 |
-| `done` | `{ "response": ChatResponse }` | 最终完整结果，字段与普通返回一致 |
-| `error` | `{ "error": "中文说明" }` | 模型调用失败 |
+| event    | data                           | 说明                                        |
+|:-------- |:------------------------------ |:----------------------------------------- |
+| `delta`  | `{ "text": "新增的回复文字" }`        | 从 JSON 的 `reply` 字段增量解析，只推文字，不推原始 JSON 片段 |
+| `status` | `{ "text": "正在执行动作…" }`        | 阶段提示                                      |
+| `call`   | `{ "call": AiCallResult }`     | 每执行完一个动作立即推送                              |
+| `done`   | `{ "response": ChatResponse }` | 最终完整结果，字段与普通返回一致                          |
+| `error`  | `{ "error": "中文说明" }`          | 模型调用失败                                    |
 
 注意：SSE 断开检测必须监听 `res.on('close')`，不能监听 `req.on('close')`——POST 请求体读完后 `req` 会触发 `close`，会被误判为客户端断开。
 
@@ -880,13 +880,13 @@ B 在 `App.tsx` 中用 `React.lazy(() => import(...))` + `<Suspense>` + `ErrorBo
 
 ## 12. 已知坑（参考实现踩过，TRAE 生成代码时容易再犯）
 
-| 现象 | 原因 | 正确写法 |
-| :--- | :--- | :--- |
-| 前端跑到了 5174，手机扫码打不开 | 环境注入了 `PORT=5173`，后端占了 5173 | 后端只读 `API_PORT`；Vite `strictPort: true` |
-| 重置演示后所有设备不刷新 | `version` 从 1 重新开始，前端当成旧数据丢弃 | `version: Date.now()` 起步 |
-| 后端重启后页面显示「已连接」但不再同步 | 经代理的 SSE 旧连接变成僵尸 | 具名 `ping` + 25 秒看门狗重连 + 轮询兜底 |
-| 点麦克风后再点停止报错 | `setState(stopFn)` 会把函数当成更新函数执行 | `setRec(() => stopFn)` |
-| `strict: false` 下 `if (!r.ok) r.error` 报类型错 | 关闭严格模式后联合类型不会自动收窄 | `(r as Extract<GenerateResponse, { ok: false }>).error` |
-| 手机上麦克风按钮无效 | 浏览器只在 https 或 localhost 允许录音，手机用 `http://局域网IP` 访问 | 手机端隐藏麦克风按钮，提示用输入法的语音键；电脑端（localhost）可用 |
-| 语音转写要等 3–11 秒 | 外部转写服务耗时 | 录音时显示「正在识别…」，不要阻塞其他操作 |
-| 周日演示课表显示「周一的课」 | 今天没课时显示下一个上课日 | 正常行为；需要固定画面时用 `DEMO_NOW` |
+| 现象                                          | 原因                                                 | 正确写法                                                    |
+|:------------------------------------------- |:-------------------------------------------------- |:------------------------------------------------------- |
+| 前端跑到了 5174，手机扫码打不开                          | 环境注入了 `PORT=5173`，后端占了 5173                        | 后端只读 `API_PORT`；Vite `strictPort: true`                 |
+| 重置演示后所有设备不刷新                                | `version` 从 1 重新开始，前端当成旧数据丢弃                       | `version: Date.now()` 起步                                |
+| 后端重启后页面显示「已连接」但不再同步                         | 经代理的 SSE 旧连接变成僵尸                                   | 具名 `ping` + 25 秒看门狗重连 + 轮询兜底                            |
+| 点麦克风后再点停止报错                                 | `setState(stopFn)` 会把函数当成更新函数执行                    | `setRec(() => stopFn)`                                  |
+| `strict: false` 下 `if (!r.ok) r.error` 报类型错 | 关闭严格模式后联合类型不会自动收窄                                  | `(r as Extract<GenerateResponse, { ok: false }>).error` |
+| 手机上麦克风按钮无效                                  | 浏览器只在 https 或 localhost 允许录音，手机用 `http://局域网IP` 访问 | 手机端隐藏麦克风按钮，提示用输入法的语音键；电脑端（localhost）可用                  |
+| 语音转写要等 3–11 秒                               | 外部转写服务耗时                                           | 录音时显示「正在识别…」，不要阻塞其他操作                                   |
+| 周日演示课表显示「周一的课」                              | 今天没课时显示下一个上课日                                      | 正常行为；需要固定画面时用 `DEMO_NOW`                                |

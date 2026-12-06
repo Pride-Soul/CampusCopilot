@@ -1,10 +1,12 @@
 /**
- * 小组件网格：支持「编辑布局」——拖动卡片排序、拖右下角或点尺寸按钮调整大小。
- * - 顺序通过 board.setCards 保存（实时后端 / 预览数据源都支持）。
- * - 尺寸是本机偏好，存 localStorage，不影响其他设备。
- * - 编辑模式下卡片内容不可点，避免拖动时误触按钮；长按卡片也能进入编辑模式。
+ * 小组件网格，交互仿照手机桌面小组件：
+ * - 长按卡片：进入编辑模式并直接「拿起」它，不用松手就能拖。
+ * - 拖动：卡片贴着手指走（抓哪儿就以哪儿为支点），按抓取点和速度产生轻微力矩倾斜；
+ *   悬停片刻才换位，快速划过不会打乱顺序；拖出网格有橡皮筋阻尼；靠近屏幕上下边缘自动滚动。
+ * - 调整大小：拖右下角，选框实时跟手，卡片本身吸附到最近的格子尺寸；松手后选框回弹贴合。
+ * - 顺序通过 board.setCards 保存；尺寸是本机偏好，存 localStorage。
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
 import type { PluginsPayload } from '../../../shared/types';
 import { PluginRenderer } from '../engine/PluginRenderer';
 import ErrorBoundary from './ErrorBoundary';
@@ -15,7 +17,20 @@ type Size = '1x1' | '2x1' | '2x2' | '4x1';
 const SIZES: Size[] = ['1x1', '2x1', '2x2', '4x1'];
 const SIZE_LABEL: Record<Size, string> = { '1x1': '小', '2x1': '中', '2x2': '大', '4x1': '通栏' };
 const SIZE_KEY = 'lifeos.cardSizes';
-const LONG_PRESS_MS = 450;
+
+/** 手感参数 */
+const LONG_PRESS_MS = 380; // 长按多久拿起
+const PRESS_SLOP = 8; // 长按期间手指移动超过它，视为在滚动页面
+const DRAG_SLOP = 4; // 编辑模式下移动超过它才开始拖，轻点不会误拖
+const DWELL_MS = 110; // 在目标上停留多久才换位
+const LIFT_SCALE = 0.05; // 拿起时放大
+const MAX_TILT = 3; // 最大倾角（度），大卡片按宽度递减
+const TILT_GAIN = 1.8; // 速度（px/ms）× 力臂 → 倾角
+const RUBBER = 48; // 越界阻尼最多能拉出去的距离
+const SLACK_X = 8; // 横向可以无阻力拖出网格多少
+const SLACK_Y = 40; // 纵向可以无阻力拖出网格多少
+const EDGE_SCROLL = 72; // 距视口边缘多近开始自动滚动
+const SCROLL_SPEED = 16; // 自动滚动最大速度（px/帧）
 
 function loadSizes(): Record<string, Size> {
   try {
@@ -38,7 +53,26 @@ function snapSize(cols: number, rows: number, maxCols: number): Size {
   return rows >= 2 ? '2x2' : '2x1';
 }
 
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/** iOS 式橡皮筋：越拉越费劲，最多拉出 RUBBER */
+const rubber = (over: number) => Math.sign(over) * (1 - 1 / ((Math.abs(over) * 0.55) / RUBBER + 1)) * RUBBER;
+const rubberClamp = (v: number, lo: number, hi: number) => (v < lo ? lo + rubber(v - lo) : v > hi ? hi + rubber(v - hi) : v);
+const haptic = (ms = 8) => {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    /* 部分浏览器在无用户手势时会抛错 */
+  }
+};
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+function scrollParent(el: HTMLElement): HTMLElement {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+  }
+  return (document.scrollingElement as HTMLElement) ?? document.documentElement;
+}
 
 interface Props {
   ids: string[];
@@ -51,23 +85,53 @@ interface Props {
 interface DragState {
   id: string;
   pointerId: number;
-  /** 指针相对卡片左上角的位置 */
+  /** 按下时的位置，用来判断是否超过 slop */
+  startX: number;
+  startY: number;
+  /** 已经拿起（超过 slop 或长按触发） */
+  active: boolean;
+  longPress: number;
+  /** 抓取点在卡片内的位置（布局坐标）与卡片尺寸 */
   grabX: number;
   grabY: number;
+  w: number;
+  h: number;
+  /** 最新指针位置与平滑后的速度（px/ms） */
   x: number;
   y: number;
-  /** 上一次触发换位的卡片，指针离开它之前不再和它换，避免大小不同的卡片来回抖 */
-  lastOver: string | null;
+  t: number;
+  vx: number;
+  vy: number;
+  /** 卡片在网格内的目标左上角（含阻尼），每帧更新 */
+  left: number;
+  top: number;
+  /** 倾角与拿起程度的弹簧状态 */
+  angle: number;
+  angleV: number;
+  lift: number;
+  liftV: number;
+  frameT: number;
+  raf: number;
+  overId: string | null;
+  overSince: number;
+  /** 刚换过位的卡片，手指离开它之前不再换，避免大小不同的卡片来回抖 */
+  swappedWith: string | null;
+  scroller: HTMLElement | null;
 }
 
 interface ResizeState {
   id: string;
   pointerId: number;
-  startW: number;
-  startH: number;
   startX: number;
   startY: number;
+  startW: number;
+  startH: number;
+  unit: number;
+  gap: number;
   rowH: number;
+  maxRows: number;
+  maxW: number;
+  size: Size;
 }
 
 export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder }: Props) {
@@ -75,19 +139,26 @@ export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder }: P
   const [order, setOrder] = useState(ids);
   const [sizes, setSizes] = useState<Record<string, Size>>(loadSizes);
   const [dragId, setDragId] = useState<string | null>(null);
+  const [droppingId, setDroppingId] = useState<string | null>(null);
   const [resizeId, setResizeId] = useState<string | null>(null);
 
   const gridRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
   const cellRefs = useRef(new Map<string, HTMLDivElement>());
   const drag = useRef<DragState | null>(null);
   const resize = useRef<ResizeState | null>(null);
   const lastRects = useRef(new Map<string, { left: number; top: number }>());
-  const press = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const orderRef = useRef(order);
+  orderRef.current = order;
+  const idsRef = useRef(ids);
+  idsRef.current = ids;
+  const onReorderRef = useRef(onReorder);
+  onReorderRef.current = onReorder;
 
   // 外部顺序变化（增删插件、其他设备同步）时，非拖动状态下跟随
   const idsKey = ids.join('|');
   useEffect(() => {
-    if (!drag.current) setOrder(idsKey ? idsKey.split('|') : []);
+    if (!drag.current?.active) setOrder(idsKey ? idsKey.split('|') : []);
   }, [idsKey]);
 
   useEffect(() => {
@@ -103,173 +174,331 @@ export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder }: P
     return () => window.removeEventListener('keydown', onKey);
   }, [editing]);
 
+  // 触屏上长按拿起后，浏览器可能还想把手势当滚动处理；拖动中拦掉 touchmove
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const stop = (e: TouchEvent) => {
+      if (drag.current?.active || resize.current) e.preventDefault();
+    };
+    grid.addEventListener('touchmove', stop, { passive: false });
+    return () => grid.removeEventListener('touchmove', stop);
+  }, []);
+
   const cols = () => {
     const grid = gridRef.current;
     if (!grid) return 2;
     return getComputedStyle(grid).gridTemplateColumns.split(' ').length;
   };
 
-  /** 被拖动的卡片跟随指针：用 offsetLeft/Top（不含 transform）算出相对布局位置的偏移 */
-  const placeDragged = useCallback(() => {
-    const d = drag.current;
-    const grid = gridRef.current;
-    const el = d && cellRefs.current.get(d.id);
-    if (!d || !grid || !el) return;
-    const g = grid.getBoundingClientRect();
-    const dx = d.x - g.left - d.grabX - el.offsetLeft;
-    const dy = d.y - g.top - d.grabY - el.offsetTop;
-    el.style.transition = 'none';
-    el.style.transform = `translate(${dx}px, ${dy}px) scale(1.03)`;
+  /** 把拖动状态写到被拖卡片的 transform 上（以抓取点为支点旋转、放大） */
+  const paint = useCallback((d: DragState) => {
+    const el = cellRefs.current.get(d.id);
+    if (!el) return;
+    const dx = d.left - el.offsetLeft;
+    const dy = d.top - el.offsetTop;
+    el.style.transform = `translate3d(${dx}px, ${dy}px, 0) rotate(${d.angle}deg) scale(${1 + LIFT_SCALE * d.lift})`;
   }, []);
 
-  // FLIP：顺序或尺寸变了之后，让其他卡片从旧位置平滑移到新位置
+  /** 每帧：位置（含阻尼）、自动滚动、倾角弹簧、悬停换位 */
+  const tickRef = useRef<(now: number, loop?: boolean) => void>(() => {});
+  tickRef.current = (now: number, loop = true) => {
+    const d = drag.current;
+    const grid = gridRef.current;
+    if (!d?.active || !grid) return;
+    const k = clamp((now - (d.frameT || now - 16.7)) / 16.7, 0, 3);
+    d.frameT = now;
+
+    // 手指停住后速度衰减，倾角随之回正
+    if (now - d.t > 32) {
+      d.vx *= Math.pow(0.78, k);
+      d.vy *= Math.pow(0.78, k);
+    }
+
+    // 靠近视口上下边缘时自动滚动，越靠边越快
+    const sc = d.scroller;
+    if (sc) {
+      const isRoot = sc === document.scrollingElement || sc === document.documentElement;
+      const r = isRoot ? { top: 0, bottom: window.innerHeight } : sc.getBoundingClientRect();
+      let v = 0;
+      if (d.y < r.top + EDGE_SCROLL) v = -(r.top + EDGE_SCROLL - d.y) / EDGE_SCROLL;
+      else if (d.y > r.bottom - EDGE_SCROLL) v = (d.y - (r.bottom - EDGE_SCROLL)) / EDGE_SCROLL;
+      if (v) sc.scrollTop += clamp(v, -1, 1) * SCROLL_SPEED * k;
+    }
+
+    const g = grid.getBoundingClientRect();
+    d.left = rubberClamp(d.x - g.left - d.grabX, -SLACK_X, grid.clientWidth - d.w + SLACK_X);
+    d.top = rubberClamp(d.y - g.top - d.grabY, -SLACK_Y, Math.max(-SLACK_Y, grid.clientHeight - d.h + SLACK_Y));
+
+    // 力矩：抓在卡片哪一侧、往哪边甩，决定往哪边歪；卡片越宽越「重」，歪得越少
+    const motion = !reduceMotion();
+    const lx = (d.w / 2 - d.grabX) / (d.w / 2);
+    const ly = (d.h / 2 - d.grabY) / (d.h / 2);
+    const maxDeg = MAX_TILT * Math.min(1, 240 / d.w);
+    const target = motion ? clamp(TILT_GAIN * (d.vx * ly - d.vy * lx), -maxDeg, maxDeg) : 0;
+    d.angleV = (d.angleV + (target - d.angle) * 0.22 * k) * Math.pow(0.68, k);
+    d.angle += d.angleV * k;
+    d.liftV = (d.liftV + (1 - d.lift) * 0.28 * k) * Math.pow(0.62, k);
+    d.lift = motion ? d.lift + d.liftV * k : 1;
+    paint(d);
+
+    // 悬停换位：用手指位置对照其他卡片的布局位置（不受 FLIP 动画影响）
+    const px = d.x - g.left;
+    const py = d.y - g.top;
+    let over: string | null = null;
+    cellRefs.current.forEach((el, id) => {
+      if (id !== d.id && px >= el.offsetLeft && px <= el.offsetLeft + el.offsetWidth && py >= el.offsetTop && py <= el.offsetTop + el.offsetHeight) over = id;
+    });
+    if (over !== d.overId) {
+      d.overId = over;
+      d.overSince = now;
+      if (over !== d.swappedWith) d.swappedWith = null;
+    }
+    if (over && over !== d.swappedWith && now - d.overSince >= DWELL_MS) {
+      const target = over;
+      d.swappedWith = target;
+      haptic(6);
+      setOrder((prev) => {
+        const from = prev.indexOf(d.id);
+        const to = prev.indexOf(target);
+        if (from < 0 || to < 0) return prev;
+        const next = [...prev];
+        next.splice(from, 1);
+        next.splice(to, 0, d.id);
+        return next;
+      });
+    }
+
+    if (loop) d.raf = requestAnimationFrame((t) => tickRef.current(t));
+  };
+
+  // FLIP：顺序或尺寸变了之后，其他卡片从旧位置平滑滑到新位置；被拖卡片同一帧内重新对准手指
   useLayoutEffect(() => {
     const animate = !reduceMotion();
     const next = new Map<string, { left: number; top: number }>();
+    const d = drag.current?.active ? drag.current : null;
     cellRefs.current.forEach((el, id) => {
       const rect = { left: el.offsetLeft, top: el.offsetTop };
       next.set(id, rect);
-      if (id === drag.current?.id) return;
+      if (id === d?.id) return;
       const prev = lastRects.current.get(id);
       if (!animate || !prev || (prev.left === rect.left && prev.top === rect.top)) return;
       el.style.transition = 'none';
-      el.style.transform = `translate(${prev.left - rect.left}px, ${prev.top - rect.top}px)`;
+      el.style.transform = `translate3d(${prev.left - rect.left}px, ${prev.top - rect.top}px, 0)`;
       void el.offsetWidth;
       el.style.transition = '';
       el.style.transform = '';
     });
     lastRects.current = next;
-    placeDragged();
-  }, [order, sizes, editing, placeDragged]);
+    if (d) paint(d);
+  }, [order, sizes, editing, paint]);
 
-  const cancelPress = () => {
-    if (press.current) window.clearTimeout(press.current.timer);
-    press.current = null;
+  const pickUp = (d: DragState) => {
+    const grid = gridRef.current;
+    const el = cellRefs.current.get(d.id);
+    if (!grid || !el) return;
+    try {
+      el.setPointerCapture(d.pointerId);
+    } catch {
+      /* 指针已经抬起 */
+    }
+    const g = grid.getBoundingClientRect();
+    d.active = true;
+    // 以拿起这一刻手指所在点为抓取点，卡片不会跳
+    d.grabX = d.x - g.left - el.offsetLeft;
+    d.grabY = d.y - g.top - el.offsetTop;
+    d.w = el.offsetWidth;
+    d.h = el.offsetHeight;
+    d.left = el.offsetLeft;
+    d.top = el.offsetTop;
+    d.frameT = 0;
+    d.scroller = scrollParent(grid);
+    el.style.transition = 'none';
+    el.style.transformOrigin = `${d.grabX}px ${d.grabY}px`;
+    setDragId(d.id);
+    setDroppingId(null);
+    haptic(10);
+    d.raf = requestAnimationFrame((t) => tickRef.current(t));
   };
 
   const onCellPointerDown = (id: string) => (e: RPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    if (!editing) {
-      // 长按进入编辑模式
-      cancelPress();
-      press.current = {
-        x: e.clientX,
-        y: e.clientY,
-        timer: window.setTimeout(() => {
-          press.current = null;
-          setEditing(true);
-          navigator.vibrate?.(10);
-        }, LONG_PRESS_MS),
-      };
+    if (e.button !== 0 || drag.current?.active || resize.current) return;
+    // 还没拿起的旧按压（比如丢了 pointerup）直接作废
+    if (drag.current) window.clearTimeout(drag.current.longPress);
+    if ((e.target as HTMLElement).closest('[data-no-drag]')) return;
+    const d: DragState = {
+      id, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, active: false, longPress: 0,
+      grabX: 0, grabY: 0, w: 0, h: 0, x: e.clientX, y: e.clientY, t: performance.now(), vx: 0, vy: 0,
+      left: 0, top: 0, angle: 0, angleV: 0, lift: 0, liftV: 0, frameT: 0, raf: 0,
+      overId: null, overSince: 0, swappedWith: null, scroller: null,
+    };
+    drag.current = d;
+    if (editing) {
+      e.preventDefault();
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        /* 指针已失效 */
+      }
       return;
     }
-    if ((e.target as HTMLElement).closest('[data-no-drag]')) return;
-    const el = cellRefs.current.get(id);
-    if (!el) return;
-    e.preventDefault();
-    const r = el.getBoundingClientRect();
-    el.setPointerCapture(e.pointerId);
-    drag.current = { id, pointerId: e.pointerId, grabX: e.clientX - r.left, grabY: e.clientY - r.top, x: e.clientX, y: e.clientY, lastOver: null };
-    setDragId(id);
-    placeDragged();
+    // 非编辑模式：长按进入编辑并直接拿起
+    d.longPress = window.setTimeout(() => {
+      if (drag.current !== d) return;
+      setEditing(true);
+      pickUp(d);
+    }, LONG_PRESS_MS);
   };
 
   const onCellPointerMove = (e: RPointerEvent<HTMLDivElement>) => {
-    if (press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > 8) cancelPress();
     const d = drag.current;
-    const grid = gridRef.current;
-    if (!d || e.pointerId !== d.pointerId || !grid) return;
-    d.x = e.clientX;
-    d.y = e.clientY;
-    placeDragged();
-
-    // 命中测试用布局位置（offset*），不受 FLIP 动画中的 transform 影响
-    const g = grid.getBoundingClientRect();
-    const px = e.clientX - g.left;
-    const py = e.clientY - g.top;
-    let over: string | null = null;
-    cellRefs.current.forEach((el, id) => {
-      if (id === d.id) return;
-      if (px >= el.offsetLeft && px <= el.offsetLeft + el.offsetWidth && py >= el.offsetTop && py <= el.offsetTop + el.offsetHeight) over = id;
-    });
-    if (over === d.lastOver) return;
-    d.lastOver = over;
-    if (!over) return;
-    const target = over;
-    setOrder((prev) => {
-      const from = prev.indexOf(d.id);
-      const to = prev.indexOf(target);
-      if (from < 0 || to < 0) return prev;
-      const next = [...prev];
-      next.splice(from, 1);
-      next.splice(to, 0, d.id);
-      return next;
-    });
+    if (!d || e.pointerId !== d.pointerId) return;
+    // 用合并事件取最新点，高刷屏上也不丢精度
+    const pts = e.nativeEvent.getCoalescedEvents?.() ?? [];
+    const last = pts.length ? pts[pts.length - 1] : e.nativeEvent;
+    const now = performance.now();
+    const dt = Math.max(1, now - d.t);
+    d.vx = d.vx * 0.55 + ((last.clientX - d.x) / dt) * 0.45;
+    d.vy = d.vy * 0.55 + ((last.clientY - d.y) / dt) * 0.45;
+    d.x = last.clientX;
+    d.y = last.clientY;
+    d.t = now;
+    if (d.active) {
+      // 指针事件本身就按帧对齐：收到就画，省掉等下一帧的延迟
+      tickRef.current(now, false);
+      return;
+    }
+    const dist = Math.hypot(d.x - d.startX, d.y - d.startY);
+    if (editing) {
+      if (dist > DRAG_SLOP) {
+        pickUp(d);
+        tickRef.current(now, false);
+      }
+    } else if (dist > PRESS_SLOP) {
+      // 手指在动：是滚动，不是长按
+      window.clearTimeout(d.longPress);
+      drag.current = null;
+    }
   };
 
   const endDrag = (e: RPointerEvent<HTMLDivElement>) => {
-    cancelPress();
     const d = drag.current;
     if (!d || e.pointerId !== d.pointerId) return;
-    const el = cellRefs.current.get(d.id);
+    window.clearTimeout(d.longPress);
     drag.current = null;
+    if (!d.active) return;
+    cancelAnimationFrame(d.raf);
+    const el = cellRefs.current.get(d.id);
     setDragId(null);
     if (el) {
-      // 从指针位置落回格子
-      el.style.transition = '';
+      // 弹簧落回格子，倾角一起回正
+      setDroppingId(d.id);
+      el.style.transition = reduceMotion() ? 'none' : 'transform 460ms var(--md-spring)';
       el.style.transform = '';
+      const done = () => {
+        el.removeEventListener('transitionend', done);
+        el.style.transition = '';
+        el.style.transformOrigin = '';
+        setDroppingId((cur) => (cur === d.id ? null : cur));
+      };
+      el.addEventListener('transitionend', done);
+      window.setTimeout(done, 520);
     }
-    setOrder((cur) => {
-      if (cur.join() !== ids.join()) onReorder(cur);
-      return cur;
-    });
+    const cur = orderRef.current;
+    if (cur.join() !== idsRef.current.join()) onReorderRef.current(cur);
   };
+
+  /* ---------- 调整大小：选框跟手，卡片吸附 ---------- */
 
   const onResizeDown = (id: string) => (e: RPointerEvent<HTMLButtonElement>) => {
     const el = cellRefs.current.get(id);
+    const grid = gridRef.current;
     const plugin = byId(id);
-    if (!el || !plugin) return;
+    if (!el || !grid || !plugin || drag.current) return;
     e.preventDefault();
     e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* 指针已失效 */
+    }
+    const n = cols();
+    const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
     const size = sizes[id] ?? defaultSize(plugin);
-    const rows = size === '2x2' && cols() >= 4 ? 2 : 1;
-    const gap = parseFloat(getComputedStyle(gridRef.current!).rowGap) || 0;
+    const rows = size === '2x2' && n >= 4 ? 2 : 1;
     resize.current = {
       id,
       pointerId: e.pointerId,
-      startW: el.offsetWidth,
-      startH: el.offsetHeight,
       startX: e.clientX,
       startY: e.clientY,
+      startW: el.offsetWidth,
+      startH: el.offsetHeight,
+      unit: (grid.clientWidth + gap) / n,
+      gap,
       rowH: (el.offsetHeight - gap * (rows - 1)) / rows,
+      maxRows: n >= 4 ? 2 : 1,
+      // 允许拉到整行宽：靠右的卡片变宽后会像手机桌面一样换到下一行
+      maxW: grid.clientWidth,
+      size,
     };
     setResizeId(id);
+    haptic(8);
   };
+
+  // 选框出现时先贴合卡片当前大小
+  useLayoutEffect(() => {
+    const r = resize.current;
+    const f = frameRef.current;
+    if (!r || !f || r.id !== resizeId) return;
+    f.style.transition = 'none';
+    f.style.width = `${r.startW}px`;
+    f.style.height = `${r.startH}px`;
+  }, [resizeId]);
 
   const onResizeMove = (e: RPointerEvent<HTMLButtonElement>) => {
     const r = resize.current;
-    const grid = gridRef.current;
-    if (!r || e.pointerId !== r.pointerId || !grid) return;
-    const n = cols();
-    const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
-    const unit = (grid.clientWidth + gap) / n;
-    const w = r.startW + (e.clientX - r.startX);
-    const h = r.startH + (e.clientY - r.startY);
-    const c = Math.max(1, Math.min(n, Math.round((w + gap) / unit)));
-    const rows = n >= 4 && h > r.rowH * 1.5 + gap ? 2 : 1;
-    const size = snapSize(c, rows, n);
-    setSizes((prev) => (prev[r.id] === size ? prev : { ...prev, [r.id]: size }));
+    const f = frameRef.current;
+    if (!r || e.pointerId !== r.pointerId) return;
+    const minW = r.unit - r.gap;
+    const minH = Math.min(r.rowH, r.startH);
+    const maxH = r.maxRows === 2 ? Math.max(r.startH, r.rowH * 2 + r.gap) : r.startH;
+    const w = rubberClamp(r.startW + (e.clientX - r.startX), minW, Math.max(minW, r.maxW));
+    const h = rubberClamp(r.startH + (e.clientY - r.startY), minH, maxH);
+    if (f) {
+      f.style.width = `${w}px`;
+      f.style.height = `${h}px`;
+    }
+    const c = clamp(Math.round((w + r.gap) / r.unit), 1, cols());
+    const rows = r.maxRows === 2 && h > r.rowH * 1.5 + r.gap / 2 ? 2 : 1;
+    const size = snapSize(c, rows, cols());
+    if (size !== r.size) {
+      r.size = size;
+      haptic(6);
+      setSizes((prev) => ({ ...prev, [r.id]: size }));
+    }
   };
 
   const onResizeUp = (e: RPointerEvent<HTMLButtonElement>) => {
-    if (resize.current?.pointerId !== e.pointerId) return;
+    const r = resize.current;
+    if (!r || r.pointerId !== e.pointerId) return;
     resize.current = null;
-    setResizeId(null);
+    const f = frameRef.current;
+    const el = cellRefs.current.get(r.id);
+    if (!f || !el || reduceMotion()) {
+      setResizeId(null);
+      return;
+    }
+    // 选框回弹贴合吸附后的卡片，再淡出
+    f.style.transition = 'width 320ms var(--md-spring), height 320ms var(--md-spring), opacity 200ms var(--md-emphasized) 220ms';
+    f.style.width = `${el.offsetWidth}px`;
+    f.style.height = `${el.offsetHeight}px`;
+    f.style.opacity = '0';
+    window.setTimeout(() => setResizeId((cur) => (cur === r.id ? null : cur)), 440);
   };
 
   const cycleSize = (id: string, current: Size) => {
     const next = SIZES[(SIZES.indexOf(current) + 1) % SIZES.length];
+    haptic(6);
     setSizes((prev) => ({ ...prev, [id]: next }));
   };
 
@@ -317,10 +546,17 @@ export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder }: P
           ) : null}
         </div>
       </div>
-      {editing ? <p className="m3-edit-hint">拖动卡片调整顺序，拖右下角或点尺寸按钮调整大小。按 Esc 或「完成」退出。</p> : null}
+      {editing ? (
+        <p className="m3-edit-hint">按住卡片拖动排序，拖右下角调整大小。按 Esc 或「完成」退出。</p>
+      ) : ids.length ? (
+        <p className="m3-edit-hint is-quiet">长按卡片可直接拖动</p>
+      ) : null}
 
-      <div ref={gridRef} className={`m3-grid${editing ? ' is-editing' : ''}${dragId ? ' is-dragging' : ''}`}>
-        {order.map((id) => {
+      <div
+        ref={gridRef}
+        className={`m3-grid${editing ? ' is-editing' : ''}${dragId ? ' is-dragging' : ''}${resizeId ? ' is-sizing' : ''}`}
+      >
+        {order.map((id, i) => {
           const plugin = byId(id);
           if (!plugin) return null;
           const size = sizes[id] ?? defaultSize(plugin);
@@ -331,7 +567,9 @@ export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder }: P
                 if (el) cellRefs.current.set(id, el);
                 else cellRefs.current.delete(id);
               }}
-              className={`m3-cell size-${size}${dragId === id ? ' is-lifted' : ''}${resizeId === id ? ' is-resizing' : ''}`}
+              data-plugin={id}
+              className={`m3-cell size-${size}${dragId === id ? ' is-lifted' : ''}${droppingId === id ? ' is-dropping' : ''}${resizeId === id ? ' is-resizing' : ''}`}
+              style={{ '--wiggle-delay': `${-((i * 97) % 280)}ms` } as CSSProperties}
               tabIndex={editing ? 0 : undefined}
               aria-label={editing ? `${plugin.name}，${SIZE_LABEL[size]}尺寸。方向键移动位置` : undefined}
               onPointerDown={onCellPointerDown(id)}
@@ -339,7 +577,7 @@ export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder }: P
               onPointerUp={endDrag}
               onPointerCancel={endDrag}
               onKeyDown={onCellKey(id)}
-              onContextMenu={(e) => { if (press.current || editing) e.preventDefault(); }}
+              onContextMenu={(e) => { if (drag.current || editing) e.preventDefault(); }}
             >
               <div className="m3-cell-body" inert={editing || undefined}>
                 <ErrorBoundary fallback="插件加载失败">
@@ -348,7 +586,6 @@ export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder }: P
               </div>
               {editing ? (
                 <>
-                  <span className="m3-cell-grip material-symbols-rounded" aria-hidden="true">drag_indicator</span>
                   <button
                     type="button"
                     data-no-drag
@@ -372,6 +609,7 @@ export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder }: P
                       <path d="M14 6v8H6" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   </button>
+                  {resizeId === id ? <div ref={frameRef} className="m3-resize-frame" aria-hidden="true" /> : null}
                 </>
               ) : null}
             </div>

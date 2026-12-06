@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "CampusCopilot 华农同步",
+  "version": "1.0.0",
+  "description": "登录华农官方页面后，将个人课表、成绩、考试和体育数据同步到 CampusCopilot。",
+  "permissions": ["activeTab", "scripting", "storage", "alarms"],
+  "action": { "default_title": "同步华农学校数据" },
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://jyjx.hzau.edu.cn/*",
+        "*://byjxyt.hzau.edu.cn/*",
+        "https://jwgl.hzau.edu.cn/*",
+        "https://tygl.hzau.edu.cn/*"
+      ],
+      "js": ["readers.js", "school-page.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
