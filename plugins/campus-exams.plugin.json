@@ -1,0 +1,24 @@
+{
+  "id": "campus-exams",
+  "version": "1.0.0",
+  "type": "plugin",
+  "name": "考试安排",
+  "description": "显示近期考试与倒计时",
+  "icon": "edit_note",
+  "themeColor": "tertiary",
+  "dependsOn": ["campus"],
+  "initialData": {},
+  "views": {
+    "card": {
+      "size": "2x1",
+      "blocks": [
+        { "type": "metric", "label": "待考", "value": "{{campus.examCount}} 场",
+          "sub": "最近：{{campus.nextExamText}}" },
+        { "type": "list", "source": "campus.upcomingExams", "titleField": "course",
+          "subField": "time", "badgeField": "countdown", "limit": 3,
+          "emptyText": "暂时没有考试 🎉" }
+      ]
+    },
+    "wear": { "summary": "{{campus.examCount}} 场考试" }
+  }
+}

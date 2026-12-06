@@ -1,0 +1,78 @@
+{
+  "id": "demo-univ-core",
+  "version": "1.0.0",
+  "type": "provider",
+  "provides": "campus",
+  "adapter": "campus",
+  "name": "示例大学",
+  "description": "演示用：与华农不同的课程、成绩和体育数据",
+  "icon": "school",
+  "initialData": {
+    "calendar": {
+      "termLabel": "2026–2027 学年 第 1 学期",
+      "teachingStart": "2026-09-07",
+      "weeks": 18,
+      "source": "demo"
+    },
+    "periods": [
+      ["08:00", "08:45"], ["08:55", "09:40"], ["10:00", "10:45"], ["10:55", "11:40"],
+      ["14:30", "15:15"], ["15:25", "16:10"], ["16:30", "17:15"], ["17:25", "18:10"],
+      ["19:00", "19:45"], ["19:50", "20:35"], ["20:40", "21:25"], ["21:30", "22:15"]
+    ],
+    "courses": [
+      { "id": "dc1", "name": "高等数学 B", "room": "教 1-301", "teacher": "林老师",
+        "day": 1, "start": 1, "length": 2, "weeks": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+        "credit": 4, "assessment": "考试" },
+      { "id": "dc2", "name": "英语听说（二）", "room": "外语楼 203", "teacher": "Alice",
+        "day": 1, "start": 5, "length": 2, "weeks": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+        "credit": 2, "assessment": "考查" },
+      { "id": "dc3", "name": "C++ 程序设计", "room": "计算机楼 B105", "teacher": "何老师",
+        "day": 2, "start": 1, "length": 2, "weeks": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+        "credit": 3, "assessment": "考试" },
+      { "id": "dc4", "name": "太极拳", "room": "体育馆南馆", "teacher": "马老师",
+        "day": 2, "start": 7, "length": 2, "weeks": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+        "credit": 1, "assessment": "考查" },
+      { "id": "dc5", "name": "中国近现代史纲要", "room": "教 2-401", "teacher": "方老师",
+        "day": 3, "start": 3, "length": 2, "weeks": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+        "credit": 3, "assessment": "考试" },
+      { "id": "dc6", "name": "离散数学", "room": "教 3-205", "teacher": "韩老师",
+        "day": 3, "start": 5, "length": 2, "weeks": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+        "credit": 3, "assessment": "考试" },
+      { "id": "dc7", "name": "大学物理 C", "room": "物理楼 301", "teacher": "唐老师",
+        "day": 4, "start": 1, "length": 2, "weeks": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+        "credit": 3, "assessment": "考试" },
+      { "id": "dc8", "name": "软件工程导论", "room": "计算机楼 A201", "teacher": "曹老师",
+        "day": 5, "start": 1, "length": 2, "weeks": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+        "credit": 2, "assessment": "考查" }
+    ],
+    "scores": [
+      { "id": "ds1", "name": "高等数学 A", "value": "86", "credit": 5, "gpa": 3.6, "category": "必修" },
+      { "id": "ds2", "name": "线性代数", "value": "78", "credit": 2.5, "gpa": 2.8, "category": "必修" },
+      { "id": "ds3", "name": "大学英语（一）", "value": "92", "credit": 2, "gpa": 4.1, "category": "必修" },
+      { "id": "ds4", "name": "程序设计基础", "value": "83", "credit": 3, "gpa": 3.3, "category": "必修" },
+      { "id": "ds5", "name": "军事理论", "value": "优秀", "credit": 2, "category": "必修" },
+      { "id": "ds6", "name": "体育（篮球）", "value": "良", "credit": 1, "category": "必修" }
+    ],
+    "exams": [
+      { "id": "de1", "course": "高等数学 B", "name": "期中考试",
+        "time": "2026-12-15 08:30-10:30", "room": "教 1-301", "seat": "25" },
+      { "id": "de2", "course": "C++ 程序设计", "name": "期末考试",
+        "time": "2027-01-10 14:00-16:00", "room": "计算机楼 B105", "seat": "12" },
+      { "id": "de3", "course": "离散数学", "name": "期末考试",
+        "time": "2027-01-14 09:00-11:00", "room": "教 3-205", "seat": "08" }
+    ],
+    "sports": {
+      "courses": [
+        {
+          "id": "dp1", "year": "2026-2027", "semester": 1, "course": "体育（篮球）",
+          "termScore": "", "termGrade": "进行中",
+          "items": [
+            { "name": "定点投篮", "result": "10 投 7 中", "score": "72" },
+            { "name": "往返跑", "result": "29 秒", "score": "78" }
+          ]
+        }
+      ],
+      "running": { "count": 8, "target": 20 }
+    }
+  }
+}

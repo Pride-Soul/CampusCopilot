@@ -1,0 +1,50 @@
+{
+  "id": "canteen-roulette",
+  "version": "1.0.0",
+  "type": "plugin",
+  "name": "今天吃什么",
+  "description": "帮你随机决定食堂窗口",
+  "icon": "casino",
+  "themeColor": "tertiary",
+  "dependsOn": [],
+  "initialData": {
+    "options": [
+      "一食堂 · 热干面",
+      "一食堂 · 麻辣烫",
+      "一食堂 · 黄焖鸡",
+      "二食堂 · 自选菜",
+      "二食堂 · 烤鱼饭",
+      "二食堂 · 轻食沙拉",
+      "三食堂 · 麻辣香锅",
+      "三食堂 · 兰州拉面",
+      "三食堂 · 盖浇饭",
+      "北苑食堂 · 烤肉饭"
+    ],
+    "today": "还没想好",
+    "history": []
+  },
+  "actions": [
+    {
+      "name": "spin",
+      "label": "帮我选",
+      "description": "随机从食堂选项里挑一个作为今天的午饭",
+      "mutation": {
+        "set": { "today": "$pick.options" },
+        "append": { "history": { "name": "$data.today", "time": "$now" } }
+      }
+    }
+  ],
+  "views": {
+    "card": {
+      "size": "2x1",
+      "blocks": [
+        { "type": "metric", "label": "今天就吃", "value": "{{today}}" },
+        { "type": "action_button", "action": "spin", "label": "转一下 🎲" },
+        { "type": "list", "source": "history", "titleField": "name", "subField": "time",
+          "reverse": true, "limit": 3 }
+      ]
+    },
+    "mobile": { "quickAction": "spin" },
+    "wear": { "summary": "吃：{{today}}", "primaryAction": "spin" }
+  }
+}
