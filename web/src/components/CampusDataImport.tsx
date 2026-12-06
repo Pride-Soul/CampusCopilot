@@ -22,6 +22,8 @@ export default function CampusDataImport({ providerId }: { providerId: string })
 
   const campus = state?.data[providerId];
   const nativePhone = navigator.userAgent.includes('CampusCopilotPhone/1');
+  // App 内置了校历图片，实时同步时也直接看本地这份
+  const inApp = local || nativePhone;
   const canSync = !preview && !busy && syncState === 'idle' &&
     Number.isInteger(term.year) && term.year >= 2000 && term.year <= 2099;
   const nativeSyncUrl = `campuscopilot://hzau-sync?token=${syncToken}&year=${term.year}&semester=${term.semester}`;
@@ -164,9 +166,9 @@ export default function CampusDataImport({ providerId }: { providerId: string })
         {syncDetails && <p className="m3-metric-sub">{syncDetails}</p>}
       </div>
       <div className="m3-btn-row">
-        <a className="m3-btn-tonal" href={local ? '#hzau-calendar' : HZAU_CALENDAR}
-          target={local ? undefined : '_blank'} rel="noreferrer"
-          onClick={local ? (event) => {
+        <a className="m3-btn-tonal" href={inApp ? '#hzau-calendar' : HZAU_CALENDAR}
+          target={inApp ? undefined : '_blank'} rel="noreferrer"
+          onClick={inApp ? (event) => {
             event.preventDefault();
             const calendar = document.querySelector<HTMLDetailsElement>('#hzau-calendar');
             if (calendar) {
@@ -192,7 +194,7 @@ export default function CampusDataImport({ providerId }: { providerId: string })
         </button>
       </div>
 
-      {local && (
+      {inApp && (
         <details id="hzau-calendar" className="m3-sheet-block">
           <summary>2026–2027 学年校历与作息</summary>
           <img src="/hzau/calendar-2026-2027.jpg" alt="华中农业大学 2026–2027 学年校历" loading="lazy" width="100%" />

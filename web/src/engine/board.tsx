@@ -7,13 +7,15 @@ import type { ActivityItem, AppState, ChatResponse, GenerateResponse, PluginsPay
 import * as api from '../api/client';
 import { LiveProvider, useLive } from '../api/client';
 import { createPreviewStore } from './preview';
-import { attachPhoneSync, phoneStore } from './phone';
+import { attachPhoneSync, liveServer, phoneStore, setLiveServer, subscribeLive } from './phone';
 import { PHONE_AI, phoneChatStream } from './phoneAi';
 
 export interface Board {
   /** true = 后端未连上，正在用预览数据 */
   preview: boolean;
   local?: boolean;
+  /** 仅安卓 App：实时同步的服务地址与状态 */
+  phone?: { server: string | null; live: boolean; disconnect(): void };
   importProviderData(id: string, data: Record<string, unknown>): Promise<void>;
   plugins: PluginsPayload | null;
   state: AppState | null;
@@ -49,6 +51,39 @@ export function BoardProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** 实时数据对应的看板动作（网页端和 App 实时同步共用） */
+function liveBoard(live: api.LiveValue): Omit<Board, 'preview'> {
+  return {
+    importProviderData: async (id, data) => { await api.importProviderData(id, data); },
+    plugins: live.plugins,
+    state: live.state,
+    presence: live.presence,
+    connected: live.connected,
+    toasts: live.toasts,
+    dismissToast: live.dismissToast,
+    runAction: async (p, a, params) => {
+      await api.runAction(p, a, params);
+    },
+    setPreset: async (id) => {
+      await api.setPreset(id);
+    },
+    setCards: async (cards) => {
+      await api.setCards(cards);
+    },
+    setSchool: async (id) => {
+      await api.setSchool(id);
+    },
+    resetDemo: async () => {
+      await api.resetDemo();
+    },
+    aiChat: api.aiChat,
+    aiChatStream: api.aiChatStream,
+    aiGenerate: api.aiGenerate,
+    aiGenerateStream: api.aiGenerateStream,
+    lanUrls: api.getLanUrls,
+  };
+}
+
 function BoardInner({ children }: { children: ReactNode }) {
   const live = useLive();
   const store = useMemo(() => createPreviewStore(api.DEVICE), []);
@@ -80,36 +115,7 @@ function BoardInner({ children }: { children: ReactNode }) {
         },
       };
     }
-    return {
-      preview: false,
-      importProviderData: async (id, data) => { await api.importProviderData(id, data); },
-      plugins: live.plugins,
-      state: live.state,
-      presence: live.presence,
-      connected: live.connected,
-      toasts: live.toasts,
-      dismissToast: live.dismissToast,
-      runAction: async (p, a, params) => {
-        await api.runAction(p, a, params);
-      },
-      setPreset: async (id) => {
-        await api.setPreset(id);
-      },
-      setCards: async (cards) => {
-        await api.setCards(cards);
-      },
-      setSchool: async (id) => {
-        await api.setSchool(id);
-      },
-      resetDemo: async () => {
-        await api.resetDemo();
-      },
-      aiChat: api.aiChat,
-      aiChatStream: api.aiChatStream,
-      aiGenerate: api.aiGenerate,
-      aiGenerateStream: api.aiGenerateStream,
-      lanUrls: api.getLanUrls,
-    };
+    return { preview: false, ...liveBoard(live) };
   }, [preview, snap, live, store]);
 
   return <BoardContext.Provider value={value}>{children}</BoardContext.Provider>;
@@ -131,6 +137,7 @@ function PhoneBoard({ children }: { children: ReactNode }) {
     };
   }, [store]);
 
+  const server = useSyncExternalStore(subscribeLive, liveServer);
   const unavailable = '此功能需要在 CampusCopilot 网页端使用';
   const chat = async () => ({ ok: false, reply: '', calls: [], error: unavailable });
   const ai = { getSnapshot: store.getSnapshot, runAction: store.runAction };
@@ -148,8 +155,24 @@ function PhoneBoard({ children }: { children: ReactNode }) {
     aiChatStream: PHONE_AI ? (message, history, handlers, mode) => phoneChatStream(ai, message, history, handlers, mode) : chat,
     aiGenerate: generate, aiGenerateStream: generate,
     lanUrls: async () => [],
+    phone: { server, live: false, disconnect: () => setLiveServer(null) },
   };
-  return <BoardContext.Provider value={board}>{children}</BoardContext.Provider>;
+  // 记过服务地址就连过去实时同步；连上之前（或连不上）先显示本机数据
+  api.setApiBase(server ?? '');
+  if (!server) return <BoardContext.Provider value={board}>{children}</BoardContext.Provider>;
+  return (
+    <LiveProvider key={server}>
+      <PhoneLiveBoard offline={board}>{children}</PhoneLiveBoard>
+    </LiveProvider>
+  );
+}
+
+function PhoneLiveBoard({ offline, children }: { offline: Board; children: ReactNode }) {
+  const live = useLive();
+  const value: Board = live.state
+    ? { preview: false, ...liveBoard(live), phone: { ...offline.phone!, live: true } }
+    : offline;
+  return <BoardContext.Provider value={value}>{children}</BoardContext.Provider>;
 }
 
 export function useBoard(): Board {

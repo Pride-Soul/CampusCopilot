@@ -18,6 +18,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.MimeTypeMap;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
@@ -25,6 +26,8 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import com.google.zxing.client.android.Intents;
+import com.journeyapps.barcodescanner.ScanOptions;
 import java.net.URI;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -37,6 +40,7 @@ public final class MainActivity extends Activity {
     private static final String PREFS = "campuscopilot";
     private static final String SERVER = "server";
     private static final int FILE_PICK = 1;
+    private static final int SCAN = 2;
     private static final Uri APP_ORIGIN = Uri.parse("https://appassets.androidplatform.net");
     private static final String APP_URL = APP_ORIGIN + "/index.html?view=mobile";
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -47,7 +51,7 @@ public final class MainActivity extends Activity {
     private WebView board;
     private WebView schoolPage;
     private SchoolSync sync;
-    private String server;
+    private volatile String server;
     private volatile String activeSyncServer;
     private AlertDialog dataSyncDialog;
     private DataSyncBridge dataBridge;
@@ -71,10 +75,13 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface public void openDataSync() {
             activity.runOnUiThread(() -> {
-                if (activity.isFinishing() || activity.isDestroyed() || activity.sync != null ||
-                    activity.dataSyncDialog != null ||
-                    !sameOrigin(APP_ORIGIN, Uri.parse(activity.board.getUrl() == null ? "" : activity.board.getUrl()))) return;
-                activity.editServer();
+                if (activity.idle()) activity.editServer();
+            });
+        }
+
+        @JavascriptInterface public void scanDataSync() {
+            activity.runOnUiThread(() -> {
+                if (activity.idle()) activity.scanServer();
             });
         }
     }
@@ -110,10 +117,15 @@ public final class MainActivity extends Activity {
         setContentView(root);
 
         board = newWebView();
+        // 实时同步时，App 页面（https）要直接访问电脑上的 http 服务
+        board.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         board.getSettings().setUserAgentString(board.getSettings().getUserAgentString() + " CampusCopilotPhone/1");
         board.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return packagedAsset(request.getUrl());
+                Uri url = request.getUrl();
+                // 外部请求只放行内置 AI 接口和已连接的电脑服务（实时同步），其余仍然拦下
+                if (!request.isForMainFrame() && allowedRemote(url)) return null;
+                return packagedAsset(url);
             }
 
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -160,6 +172,13 @@ public final class MainActivity extends Activity {
         showBoardButton();
         server = cleanServer(getSharedPreferences(PREFS, MODE_PRIVATE).getString(SERVER, ""));
         board.loadUrl(APP_URL);
+    }
+
+    private boolean allowedRemote(Uri url) {
+        String connected = server;
+        if (connected != null && sameOrigin(Uri.parse(connected), url)) return true;
+        return !BuildConfig.AI_BASE_URL.isEmpty() && "https".equals(url.getScheme())
+            && sameOrigin(Uri.parse(BuildConfig.AI_BASE_URL), url);
     }
 
     private WebResourceResponse packagedAsset(Uri url) {
@@ -232,22 +251,53 @@ public final class MainActivity extends Activity {
         AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle("同步数据")
             .setMessage("填入你的 CampusCopilot 服务地址。Wear OS 连接同一服务即可交换插件数据。")
-            .setView(field).setPositiveButton("同步", null).setNegativeButton("取消", null).create();
-        dialog.setOnShowListener(event -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
-            String address = cleanServer(input.getText().toString().trim());
-            if (address == null) {
-                input.setError("请输入完整的 http:// 或 https:// 地址");
-                return;
-            }
-            dialog.dismiss();
-            server = address;
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(SERVER, address).apply();
-            activeSyncServer = address;
-            dataSyncDialog = new AlertDialog.Builder(this).setMessage("正在同步数据…").setCancelable(false).show();
-            handler.postDelayed(syncTimeout, 30000);
-            dispatch("campuscopilot-sync-request", JSONObject.quote(address));
-        }));
+            .setView(field).setPositiveButton("同步", null).setNeutralButton("扫码", null)
+            .setNegativeButton("取消", null).create();
+        dialog.setOnShowListener(event -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+                String address = cleanServer(input.getText().toString().trim());
+                if (address == null) {
+                    input.setError("请输入完整的 http:// 或 https:// 地址");
+                    return;
+                }
+                dialog.dismiss();
+                startDataSync(address);
+            });
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(button -> {
+                dialog.dismiss();
+                scanServer();
+            });
+        });
         dialog.show();
+    }
+
+    private boolean idle() {
+        return !isFinishing() && !isDestroyed() && sync == null && dataSyncDialog == null &&
+            sameOrigin(APP_ORIGIN, Uri.parse(board.getUrl() == null ? "" : board.getUrl()));
+    }
+
+    /** 扫电脑端「手机扫码」弹窗里的二维码，取出服务地址后直接同步 */
+    private void scanServer() {
+        Intent intent = new ScanOptions()
+            .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            .setPrompt("扫描电脑端「手机扫码」里的二维码")
+            .setBeepEnabled(false)
+            .setOrientationLocked(false)
+            .createScanIntent(this);
+        try {
+            startActivityForResult(intent, SCAN);
+        } catch (ActivityNotFoundException ignored) {
+            new AlertDialog.Builder(this).setMessage("无法打开扫码").setPositiveButton("关闭", null).show();
+        }
+    }
+
+    private void startDataSync(String address) {
+        server = address;
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(SERVER, address).apply();
+        activeSyncServer = address;
+        dataSyncDialog = new AlertDialog.Builder(this).setMessage("正在连接 " + address + "…").setCancelable(false).show();
+        handler.postDelayed(syncTimeout, 30000);
+        dispatch("campuscopilot-sync-request", JSONObject.quote(address));
     }
 
     private void dispatch(String event, String json) {
@@ -352,6 +402,18 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == SCAN) {
+            String contents = resultCode == RESULT_OK && data != null ? data.getStringExtra(Intents.Scan.RESULT) : null;
+            if (contents == null) return;
+            String address = cleanServer(contents.trim());
+            if (address == null) {
+                new AlertDialog.Builder(this).setMessage("这不是 CampusCopilot 的连接二维码，请扫电脑端「手机扫码」里的二维码")
+                    .setPositiveButton("确定", null).show();
+            } else if (idle()) {
+                startDataSync(address);
+            }
+            return;
+        }
         if (requestCode == FILE_PICK && fileChooser != null) {
             fileChooser.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
             fileChooser = null;

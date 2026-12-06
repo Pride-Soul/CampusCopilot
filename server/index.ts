@@ -11,6 +11,21 @@ import { transcribe } from './voice';
 
 const app = express();
 
+// 安卓 App 的页面来自 https://appassets.androidplatform.net，实时同步时直接跨域调这里的 /api
+const PHONE_APP_ORIGIN = 'https://appassets.androidplatform.net';
+app.use('/api', (req, res, next) => {
+  if (req.headers.origin !== PHONE_APP_ORIGIN) return next();
+  res.setHeader('Access-Control-Allow-Origin', PHONE_APP_ORIGIN);
+  res.setHeader('Vary', 'Origin');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  if (req.method === 'OPTIONS') {
+    res.sendStatus(204);
+    return;
+  }
+  next();
+});
+
 // 语音转写音频上限 4MB，base64 后体积更大，这里留出余量
 app.use(express.json({ limit: '6mb' }));
 

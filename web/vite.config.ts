@@ -17,6 +17,10 @@ export default defineConfig(({ mode }) => {
     }
     : null;
   const proxy = { '/api': { target: `http://localhost:${apiPort}`, changeOrigin: true } };
+  // 默认只放行 localhost；再放行安卓 App 的页面来源，App 实时同步会跨域访问 /api
+  const cors = {
+    origin: [/^https?:\/\/(?:(?:[^:]+\.)?localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/, 'https://appassets.androidplatform.net'],
+  };
 
   return {
     plugins: [react(), tailwindcss()],
@@ -27,6 +31,7 @@ export default defineConfig(({ mode }) => {
       strictPort: true,   // 端口被占时直接报错，不要悄悄换成 5174
       // 依赖目录如果是软链（真实路径在 web 之外），字体等静态资源会被 /@fs 拦截成 403
       fs: { allow: ['..'] },
+      cors,
       proxy,
     },
     // 生产构建的单端口预览：手机/手表只访问 4173，/api 仍代理到后端
@@ -34,6 +39,7 @@ export default defineConfig(({ mode }) => {
       host: '0.0.0.0',
       port: 4173,
       strictPort: true,
+      cors,
       proxy,
     },
   };

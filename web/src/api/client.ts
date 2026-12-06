@@ -18,15 +18,22 @@ export const DEVICE: 'pc' | 'mobile' | 'watch' =
       ? 'mobile'
       : 'pc';
 
+/** 接口前缀：网页同源时为空；安卓 App 实时同步时设成电脑上的服务地址（如 http://192.168.1.10:5173） */
+let apiBase = '';
+export function setApiBase(base: string): void {
+  apiBase = base.replace(/\/+$/, '');
+}
+export const apiUrl = (path: string) => apiBase + path;
+
 async function getJson<T>(url: string): Promise<T> {
-  const r = await fetch(url);
+  const r = await fetch(apiUrl(url));
   if (!r.ok) throw new Error(`请求失败：${url}`);
   return (await r.json()) as T;
 }
 
 /** 失败时抛出中文 Error */
 async function post<T>(url: string, body: unknown): Promise<T> {
-  const r = await fetch(url, {
+  const r = await fetch(apiUrl(url), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -40,7 +47,7 @@ async function post<T>(url: string, body: unknown): Promise<T> {
 
 /** AI 接口的 { ok: false, error } 是正常返回，交给调用方展示，不抛错 */
 async function postSoft<T>(url: string, body: unknown): Promise<T> {
-  const r = await fetch(url, {
+  const r = await fetch(apiUrl(url), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -98,7 +105,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     const connect = () => {
       if (closed) return;
       es?.close();
-      const source = new EventSource(`/api/events?device=${DEVICE}`);
+      const source = new EventSource(apiUrl(`/api/events?device=${DEVICE}`));
       es = source;
       source.onopen = () => {
         connectedRef.current = true;
@@ -237,7 +244,7 @@ export async function aiChatStream(
   handlers: ChatStreamHandlers = {},
   mode?: ThinkMode,
 ): Promise<ChatResponse> {
-  const r = await fetch('/api/ai/chat', {
+  const r = await fetch(apiUrl('/api/ai/chat'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message, history, mode, source: DEVICE, stream: true }),
@@ -269,7 +276,7 @@ export async function aiGenerateStream(
   prompt: string,
   handlers: GenerateStreamHandlers = {},
 ): Promise<GenerateResponse> {
-  const r = await fetch('/api/ai/generate-plugin', {
+  const r = await fetch(apiUrl('/api/ai/generate-plugin'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ prompt, source: DEVICE, stream: true }),

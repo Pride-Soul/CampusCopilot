@@ -15,13 +15,25 @@ android {
         targetSdk = 34
         versionCode = 2
         versionName = "1.1"
+        // 内置 AI 的接口地址：WebView 默认拦下所有外部请求，只放行它和已连接的电脑服务
+        val aiBase = rootProject.file("../.env").takeIf { it.exists() }?.readLines()
+            ?.firstOrNull { it.startsWith("AI_BASE_URL=") }?.substringAfter("=")?.trim() ?: ""
+        buildConfigField("String", "AI_BASE_URL", "\"" + aiBase + "\"")
     }
+    buildFeatures { buildConfig = true }
 
     sourceSets.getByName("main").assets.srcDir(rootProject.file("../extension/hzau"))
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // 扫码连接电脑：不依赖 Google Play 服务，国内手机也能用
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    // 扫码库运行时要用 ContextCompat 申请相机权限，但没有声明这个依赖，缺了会闪退
+    implementation("androidx.core:core:1.13.1")
 }
 
 abstract class BuildPhoneWeb : Exec() {
