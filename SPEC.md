@@ -205,6 +205,8 @@ export interface Subscription {
 
 export type Block =
   | { type: 'metric'; label: string; value: string; sub?: string; icon?: string }
+  | { type: 'countdown'; minutes: string | number; startedAt?: string | number;
+      running?: string | boolean; label?: string; doneText?: string }
   | { type: 'progress'; current: string | number; max: string | number; label?: string }
   | { type: 'list'; source: string; titleField?: string; subField?: string; badgeField?: string;
       doneField?: string; itemAction?: string; limit?: number; reverse?: boolean; emptyText?: string }
@@ -313,6 +315,7 @@ export type GenerateResponse =
 | `$params.<名>` | 本次调用的参数 |
 | `$now` | 当前时间 `HH:mm` |
 | `$today` | 当前日期 `YYYY-MM-DD` |
+| `$nowMs` | 当前时间戳（毫秒，用于倒计时起点） |
 | `$pick.<数组字段>` | 从本插件数据的该数组里随机取一个元素 |
 | `$data.<字段>` | 本插件当前数据的字段值（读取的是本次 `set` / `increment` 执行之后的值） |
 | 其他字符串、数字、布尔 | 原样写入 |
@@ -331,11 +334,12 @@ export type GenerateResponse =
 - 若有 `emits`：所有 `subscriptions` 中 `event` 相同的插件各记一条 `kind: 'notify'` 活动，文字为其 `notify`；若有 `suggestAction`，附带 `{ pluginId, action, label }`。
 - 每条新活动广播 SSE `toast`，最后广播一次 SSE `state`。
 
-### 5.5 六种 UI 积木（`views.card.blocks`）
+### 5.5 七种 UI 积木（`views.card.blocks`）
 
 | type | 必填 | 可选 | 渲染 |
 | :--- | :--- | :--- | :--- |
 | `metric` | `label` `value` | `sub` `icon` | 小标签 + 超大数字/文字 + 副标题，均支持模板 |
+| `countdown` | `minutes` | `startedAt` `running` `label` `doneText` | 大号倒计时。`minutes` 为总分钟数；`running` 为真且 `startedAt` 为毫秒时间戳时按剩余时间实时递减，归零显示 `doneText`（默认「时间到」）；未运行且未开始时显示完整时长 |
 | `progress` | `current` `max` | `label` | 胶囊进度条，右侧显示百分比，超过 100% 封顶 |
 | `list` | `source` | `titleField` `subField` `badgeField` `doneField` `itemAction` `limit`(默认5) `reverse` `emptyText` | 列表。元素是字符串时直接显示；`doneField` 为真时显示勾选态 + 删除线；有 `itemAction` 时点击元素调用该动作并传 `{ id: item.id }` |
 | `form` | `action` `fields` | `submitLabel` | 行内表单；`number` 字段转数字；第一个字段为空时不提交；提交后清空 |
@@ -675,7 +679,7 @@ try {
 1. 必须是对象；`id` 符合 `^[a-z0-9]+(-[a-z0-9]+)*$`；`type` 为 `plugin` 或 `provider`；`name`、`description` 为非空字符串；`initialData` 为对象。
 2. `dependsOn` 中每一项必须是某个已加载 provider 的 `provides` 能力名，或已加载的 provider id。
 3. 每个 action：`name` 唯一且为英文字母开头；`label` 非空；`mutation` 只含 4 种操作；`increment` 的目标字段在 `initialData` 中不存在或为数字；`append` / `toggleItem` 的目标字段在 `initialData` 中为数组。
-4. `type: 'plugin'` 必须有 `views.card.blocks`（1–6 个），每个 block 的 `type` 属于 6 种之一且必填字段齐全。
+4. `type: 'plugin'` 必须有 `views.card.blocks`（1–6 个），每个 block 的 `type` 属于已支持的积木类型之一且必填字段齐全。
 5. block 中引用的 `action`、`itemAction`，以及 `views.mobile.quickAction`、`views.wear.primaryAction`，都必须是本插件已定义的动作。
 6. `list` / `chart` 的 `source` 路径在本插件数据或依赖数据（**含适配器派生字段**，如 `campus.todayCourses`）中能找到数组。
 
