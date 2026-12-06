@@ -1,6 +1,8 @@
-import express from 'express';
+import { Router } from 'express';
+import { chat } from './chat';
+import { generatePlugin } from './generate';
 
-const router = express.Router();
+const router = Router();
 
 router.get('/status', (_req, res) => {
   res.json({
@@ -10,12 +12,20 @@ router.get('/status', (_req, res) => {
   });
 });
 
-router.post('/chat', (_req, res) => {
-  res.status(400).json({ ok: false, error: 'AI 功能开发中' });
+router.post('/chat', async (req, res) => {
+  try {
+    res.json(await chat(String(req.body?.message || ''), req.body?.history || []));
+  } catch (e) {
+    res.json({ ok: false, reply: '', calls: [], error: (e as Error).message });
+  }
 });
 
-router.post('/generate-plugin', (_req, res) => {
-  res.status(400).json({ ok: false, error: 'AI 功能开发中' });
+router.post('/generate-plugin', async (req, res) => {
+  try {
+    res.json(await generatePlugin(String(req.body?.prompt || ''), { install: true }));
+  } catch (e) {
+    res.json({ ok: false, error: (e as Error).message, attempts: 0 });
+  }
 });
 
 export default router;
