@@ -1,6 +1,6 @@
 {
   "id": "pomodoro",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "plugin",
   "name": "番茄时钟",
   "description": "25 分钟专注、5 分钟休息的番茄工作法计时器：每完成一段自动累计番茄数、记录任务并提醒休息",
@@ -48,7 +48,7 @@
     {
       "name": "finishFocus",
       "label": "完成本段 · 休息",
-      "description": "结束当前番茄：累计一个番茄与专注分钟数、写入一条完成记录，并进入休息状态",
+      "description": "结束当前番茄：累计一个番茄与专注分钟数、写入一条完成记录，并进入休息状态。卡片上用表单确认后提交，避免误点",
       "mutation": {
         "set": {
           "running": false,
@@ -97,7 +97,7 @@
           "minutes": "{{currentMinutes}}",
           "startedAt": "{{startedAtMs}}",
           "running": "{{running}}",
-          "doneText": "时间到，点「完成本段 · 休息」"
+          "doneText": "时间到，在下方选「这一段已完成」确认"
         },
         {
           "type": "metric",
@@ -114,7 +114,19 @@
             { "name": "task", "label": "这次做什么", "inputType": "text", "placeholder": "比如：复习高数" }
           ]
         },
-        { "type": "action_button", "action": "finishFocus", "label": "完成本段 · 休息", "variant": "filled" },
+        {
+          "type": "form",
+          "action": "finishFocus",
+          "submitLabel": "完成本段 · 休息",
+          "fields": [
+            {
+              "name": "confirm",
+              "label": "完成确认",
+              "inputType": "select",
+              "options": ["这一段已完成"]
+            }
+          ]
+        },
         { "type": "action_button", "action": "resetPomodoro", "label": "重置", "variant": "tonal" },
         {
           "type": "list",
