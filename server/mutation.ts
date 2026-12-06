@@ -25,6 +25,9 @@ function resolve(value: unknown, data: Record<string, any>, params: Record<strin
     const now = new Date();
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   }
+  if (value === '$nowMs') {
+    return Date.now();
+  }
   if (value.startsWith('$pick.')) {
     const field = value.slice('$pick.'.length);
     const list = data[field];

@@ -108,6 +108,16 @@
 /* 卡片内容 */
 .m3-card-title { font-size: 13px; font-weight: 600; }
 .m3-ai-tag { margin-left: auto; padding: 2px 8px; border-radius: var(--md-radius-full); background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); font-size: 11px; font-weight: 700; }
+.m3-countdown { display: grid; gap: 2px; padding: 2px 0; }
+.m3-countdown-label { font-size: 12px; color: var(--md-on-surface-variant); }
+.m3-countdown-value {
+  font-size: 52px; font-weight: 900; line-height: 1.05;
+  letter-spacing: 0.02em; font-variant-numeric: tabular-nums;
+}
+.m3-countdown-value.is-done { color: var(--md-primary); }
+.m3-countdown-sub { font-size: 12px; color: var(--md-on-surface-variant); }
+.m3-widget[data-color="tertiary"] .m3-countdown-label,
+.m3-widget[data-color="tertiary"] .m3-countdown-sub { color: var(--md-on-tertiary-container); opacity: 0.85; }
 .m3-metric { display: grid; gap: 2px; }
 .m3-metric-label { font-size: 12px; color: var(--md-on-surface-variant); }
 .m3-metric-value { font-size: 28px; font-weight: 900; line-height: 1.15; }

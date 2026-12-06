@@ -6,7 +6,7 @@ import { withDerived } from './campus/index';
 type LoadError = { file: string; errors: string[] };
 
 const ID_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const BLOCK_TYPES = ['metric', 'progress', 'list', 'form', 'chart', 'action_button'];
+const BLOCK_TYPES = ['metric', 'countdown', 'progress', 'list', 'form', 'chart', 'action_button'];
 const MUTATION_KEYS = ['set', 'increment', 'append', 'toggleItem'];
 const INPUT_TYPES = ['text', 'number', 'date', 'select'];
 
@@ -86,6 +86,12 @@ function checkBlock(
   switch (block.type) {
     case 'metric':
       if (!nonEmpty(block.label) || !nonEmpty(block.value)) errs.push(`${at}（metric）缺少 label 或 value`);
+      break;
+    case 'countdown':
+      if (block.minutes === undefined || block.minutes === null
+        || (typeof block.minutes === 'string' && !block.minutes.trim())) {
+        errs.push(`${at}（countdown）缺少 minutes`);
+      }
       break;
     case 'progress':
       if (block.current === undefined || block.max === undefined) errs.push(`${at}（progress）缺少 current 或 max`);
