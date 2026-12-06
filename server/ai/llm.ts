@@ -52,8 +52,15 @@ export async function callLLM(messages: Msg[], opts: LLMOpts = {}): Promise<stri
     jsonUnsupported.add(model);
     res = await run(false);
   }
+  let text = res.choices[0]?.message?.content || '';
+  // DeepSeek 的 JSON 模式偶尔只回一串空白就结束，换普通模式再要一次（提示词里本来就要求输出 JSON）
+  if (useJson && !text.trim()) {
+    console.warn('[llm] JSON 模式返回空内容，改为普通模式重试');
+    res = await run(false);
+    text = res.choices[0]?.message?.content || '';
+  }
   console.log(`[llm] ${model} ${Date.now() - started}ms`);
-  return res.choices[0]?.message?.content || '';
+  return text;
 }
 
 /** 流式调用：按增量片段产出文本，JSON 模式降级逻辑与 callLLM 一致 */
@@ -76,11 +83,20 @@ export async function* callLLMStream(messages: Msg[], opts: LLMOpts = {}): Async
       },
       { timeout: opts.timeoutMs ?? 60000 },
     );
+    // 开头的空白先攒着：等出现真正的字再一起吐，这样「只有空白」的回复还能换参数重试
+    let pending = '';
     for await (const chunk of stream) {
       const piece = chunk.choices[0]?.delta?.content || '';
-      if (piece) {
-        yielded = true;
+      if (!piece) continue;
+      if (yielded) {
         yield piece;
+        continue;
+      }
+      pending += piece;
+      if (pending.trim()) {
+        yielded = true;
+        yield pending;
+        pending = '';
       }
     }
   }
@@ -92,6 +108,11 @@ export async function* callLLMStream(messages: Msg[], opts: LLMOpts = {}): Async
     if (!useJson || e?.status !== 400 || yielded) throw e;
     console.warn('[llm] 接口不支持 JSON 模式，改为普通模式重试（流式）');
     jsonUnsupported.add(model);
+    yield* run(false);
+  }
+  // DeepSeek 的 JSON 模式偶尔只回一串空白就结束，换普通模式再要一次（提示词里本来就要求输出 JSON）
+  if (useJson && !yielded) {
+    console.warn('[llm] JSON 模式返回空内容，改为普通模式重试（流式）');
     yield* run(false);
   }
   console.log(`[llm:stream] ${model} ${Date.now() - started}ms`);

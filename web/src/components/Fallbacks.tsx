@@ -314,7 +314,10 @@ export function CopilotFallback({ layout, initialText }: { layout: 'side' | 'pag
     setText('');
     setStatus('');
     liveId.current = null;
-    const history = msgs.map((x) => ({ role: x.role === 'ai' ? 'assistant' : 'user', content: x.text }));
+    // 出错的回复和它对应的提问不发给模型，免得把它带偏
+    const history = msgs
+      .filter((x, i) => !x.error && !(x.role === 'user' && msgs[i + 1]?.error))
+      .map((x) => ({ role: x.role === 'ai' ? 'assistant' : 'user', content: x.text }));
     const userMsg: Msg = { id: nextMsgId++, uid: newUid(), at: Date.now(), role: 'user', text: message };
     setMsgs((prev) => [...prev, userMsg]);
     // 先立刻存一次用户消息，避免发完就刷新把这条弄丢

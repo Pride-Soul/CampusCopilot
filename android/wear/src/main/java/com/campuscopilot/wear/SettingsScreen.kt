@@ -54,14 +54,14 @@ fun SettingsScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("连接电脑", style = MaterialTheme.typography.title2, color = Color.White)
+        Text("数据同步", style = MaterialTheme.typography.title2, color = Color.White)
         Chip(
             onClick = onPair,
             label = { Text("手机扫码连接") },
             modifier = Modifier.padding(top = 6.dp),
         )
         Text(
-            "或手动填电脑 IP:3001",
+            "或填与手机相同的服务地址",
             style = MaterialTheme.typography.caption1,
             color = WearDim,
             textAlign = TextAlign.Center,

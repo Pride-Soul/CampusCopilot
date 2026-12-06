@@ -20,6 +20,8 @@ enum SchoolStep {
         "cas-paas.hzau.edu.cn", "cas.hzau.edu.cn", "authx-service.hzau.edu.cn"
     );
 
+    private static final List<String> HTTP_HOSTS = Arrays.asList("byjxyt.hzau.edu.cn", "jwgl.hzau.edu.cn");
+
     final String kind;
     final String label;
     final String host;
@@ -43,7 +45,8 @@ enum SchoolStep {
             return "https://tygl.hzau.edu.cn/main.php?module=stu&title=" + pageCode;
         }
         String target = Uri.encode(path.substring(1) + "?gnmkdm=" + pageCode + "&layout=default");
-        return this == SCORES ? "https://" + host + "/sso/hnyyxyiotlogin?url=" + target
+        // jwgl / byjxyt 只开放 http，https 会被拒绝连接（ERR_CONNECTION_REFUSED）
+        return this == SCORES ? "http://" + host + "/sso/hnyyxyiotlogin?url=" + target
             : "http://" + host + "/swlogin?url=" + target;
     }
 
@@ -51,7 +54,7 @@ enum SchoolStep {
         String host = uri.getHost();
         if (host == null || uri.getUserInfo() != null || uri.getPort() != -1) return false;
         return ("https".equals(uri.getScheme()) && SCHOOL_HOSTS.contains(host))
-            || ("http".equals(uri.getScheme()) && "byjxyt.hzau.edu.cn".equals(host));
+            || ("http".equals(uri.getScheme()) && HTTP_HOSTS.contains(host));
     }
 
     boolean isResultPage(Uri uri) {

@@ -85,7 +85,7 @@ fun WatchApp() {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
             when (page) {
-                0 -> SchedulePage(snapshot, connected, onSettings = { pairing = true })
+                0 -> SchedulePage(snapshot, connected, onSettings = { settings = true })
                 1 -> CopilotPage(
                     snapshot = snapshot,
                     connected = connected,
@@ -146,7 +146,7 @@ private fun SchedulePage(
             Label("共 ${snapshot.courses.size} 节课", MaterialTheme.typography.caption1, WearDim)
         }
         if (!connected) {
-            item { SettingsLink("未连接 · 扫码连接", onSettings) }
+            item { SettingsLink("未连接 · 设置", onSettings) }
         }
     }
 }

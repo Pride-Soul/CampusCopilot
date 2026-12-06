@@ -9,6 +9,7 @@ import TodayPage from './components/TodayPage';
 import PluginsPage from './components/PluginsPage';
 import AccountSheet from './components/AccountSheet';
 import InstallPrompt from './components/InstallPrompt';
+import { ANDROID_LOCAL } from './engine/phone';
 import NotificationBridge from './components/NotificationBridge';
 import ToastHost from './components/ToastHost';
 import WatchFallback from './components/WatchFallback';
@@ -77,13 +78,13 @@ function Screens() {
       copilotPage
     ) : page === 'plugins' ? (
       <PluginsPage
-        generator={
+        generator={!ANDROID_LOCAL && (
           <ErrorBoundary fallback="造插件暂不可用">
             <Suspense fallback={<LoadingMark />}>
               <PluginGenerator onCreated={() => { window.location.hash = 'today'; }} />
             </Suspense>
           </ErrorBoundary>
-        }
+        )}
       />
     ) : (
       <>
@@ -110,7 +111,7 @@ function Screens() {
               onOpenSync={wide ? () => setSyncOpen(true) : undefined}
             />
           )}
-          {page === 'today' ? <InstallPrompt /> : null}
+          {page === 'today' && !ANDROID_LOCAL ? <InstallPrompt /> : null}
           {body}
         </div>
         {/* 宽屏常驻右侧面板；进 #copilot 时主区已经是 Copilot 页，面板不再重复渲染 */}

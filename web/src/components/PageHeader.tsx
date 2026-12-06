@@ -21,7 +21,7 @@ function greeting(now = new Date()): string {
 }
 
 export default function PageHeader({ title, subtitle, onOpenAccount, onOpenSync }: PageHeaderProps) {
-  const { state, plugins, connected, presence, preview, resetDemo } = useBoard();
+  const { state, plugins, connected, presence, preview, local, resetDemo } = useBoard();
   const timer = useRef<number | null>(null);
   const campusId = state?.layout.bindings.campus;
   const campus = campusId ? state?.data[campusId] : undefined;
@@ -31,7 +31,7 @@ export default function PageHeader({ title, subtitle, onOpenAccount, onOpenSync 
   const headTitle = title ?? greeting();
   const headSub =
     subtitle ?? (title ? undefined : [campus?.dateLabel, campus?.weekLabel, school].filter(Boolean).join(' · ') || undefined);
-  const chipText = preview ? '预览模式 · 未连接后端' : connected ? `已同步 · ${presence.total}` : '离线 · 已缓存';
+  const chipText = local ? '本机数据' : preview ? '预览模式 · 未连接后端' : connected ? `已同步 · ${presence.total}` : '离线 · 已缓存';
 
   // 隐藏的重置入口：长按标题 2 秒
   const down = () => {

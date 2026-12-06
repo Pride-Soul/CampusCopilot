@@ -2,15 +2,19 @@
  * 看板数据层：优先用 client.ts 的实时数据；后端没连上（state 为空）时切到预览数据源，
  * 界面和交互完全一致，只是数据来自 fixtures。页面组件只认 useBoard()。
  */
-import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import type { ActivityItem, AppState, ChatResponse, GenerateResponse, PluginsPayload, Presence, ThinkMode } from '../../../shared/types';
 import * as api from '../api/client';
 import { LiveProvider, useLive } from '../api/client';
 import { createPreviewStore } from './preview';
+import { attachPhoneSync, phoneStore } from './phone';
+import { PHONE_AI, phoneChatStream } from './phoneAi';
 
 export interface Board {
   /** true = 后端未连上，正在用预览数据 */
   preview: boolean;
+  local?: boolean;
+  importProviderData(id: string, data: Record<string, unknown>): Promise<void>;
   plugins: PluginsPayload | null;
   state: AppState | null;
   presence: Presence;
@@ -37,6 +41,7 @@ export interface Board {
 const BoardContext = createContext<Board | null>(null);
 
 export function BoardProvider({ children }: { children: ReactNode }) {
+  if (phoneStore) return <PhoneBoard>{children}</PhoneBoard>;
   return (
     <LiveProvider>
       <BoardInner>{children}</BoardInner>
@@ -54,6 +59,7 @@ function BoardInner({ children }: { children: ReactNode }) {
     if (preview) {
       return {
         preview: true,
+        importProviderData: async () => { throw new Error('预览模式无法导入真实数据'); },
         plugins: snap.plugins,
         state: snap.state,
         presence: snap.presence,
@@ -76,6 +82,7 @@ function BoardInner({ children }: { children: ReactNode }) {
     }
     return {
       preview: false,
+      importProviderData: async (id, data) => { await api.importProviderData(id, data); },
       plugins: live.plugins,
       state: live.state,
       presence: live.presence,
@@ -106,6 +113,43 @@ function BoardInner({ children }: { children: ReactNode }) {
   }, [preview, snap, live, store]);
 
   return <BoardContext.Provider value={value}>{children}</BoardContext.Provider>;
+}
+
+function PhoneBoard({ children }: { children: ReactNode }) {
+  const store = phoneStore!;
+  const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  useEffect(() => {
+    const stop = attachPhoneSync(store);
+    const refresh = () => {
+      try { store.refresh(); } catch (error) { console.error(error); }
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 30000);
+    return () => {
+      stop();
+      window.clearInterval(timer);
+    };
+  }, [store]);
+
+  const unavailable = '此功能需要在 CampusCopilot 网页端使用';
+  const chat = async () => ({ ok: false, reply: '', calls: [], error: unavailable });
+  const ai = { getSnapshot: store.getSnapshot, runAction: store.runAction };
+  const generate = async (): Promise<GenerateResponse> => ({ ok: false, error: unavailable, attempts: 0 });
+  const board: Board = {
+    ...snap, preview: false, local: true, connected: false,
+    dismissToast: store.dismissToast,
+    runAction: async (id, action, params) => store.runAction(id, action, params),
+    importProviderData: async (id, data) => store.importProviderData(id, data),
+    setPreset: async (id) => store.setPreset(id),
+    setCards: async (cards) => store.setCards(cards),
+    setSchool: async (id) => store.setSchool(id),
+    resetDemo: async () => store.reset(),
+    aiChat: PHONE_AI ? (message, history, mode) => phoneChatStream(ai, message, history, {}, mode) : chat,
+    aiChatStream: PHONE_AI ? (message, history, handlers, mode) => phoneChatStream(ai, message, history, handlers, mode) : chat,
+    aiGenerate: generate, aiGenerateStream: generate,
+    lanUrls: async () => [],
+  };
+  return <BoardContext.Provider value={board}>{children}</BoardContext.Provider>;
 }
 
 export function useBoard(): Board {

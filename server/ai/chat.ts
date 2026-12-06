@@ -4,6 +4,7 @@ import { getPlugin } from '../registry';
 import { getState, runAction } from '../store';
 import { callLLM, callLLMStream } from './llm';
 import { extractJson } from './extractJson';
+import { partialReply } from '../../shared/chatReply';
 import { generatePluginStream } from './generate';
 
 /** Copilot 自带的「系统动作」：不属于任何插件，由服务端特殊处理 */
@@ -105,46 +106,35 @@ const MODES: Record<ThinkMode, { hint: string; temperature: number; maxTokens: n
 
 const modeOf = (mode?: ThinkMode) => MODES[mode ?? 'balanced'] ?? MODES.balanced;
 
+const FAILED_REPLIES = ['模型没有返回内容，请重试', '请求失败', '没有收到回复，请再试一次。'];
+
+/** 去掉失败的回复（连同它前面那句没答上的提问），只保留最近 6 条 */
+function cleanHistory(history: History): { role: 'user' | 'assistant'; content: string }[] {
+  const out: { role: 'user' | 'assistant'; content: string }[] = [];
+  for (const h of Array.isArray(history) ? history : []) {
+    const role = h?.role === 'assistant' ? 'assistant' : 'user';
+    const content = String(h?.content ?? '').trim();
+    if (!content) continue;
+    if (role === 'assistant' && FAILED_REPLIES.some((f) => content.startsWith(f))) {
+      if (out[out.length - 1]?.role === 'user') out.pop();
+      continue;
+    }
+    out.push({ role, content });
+  }
+  return out.slice(-6);
+}
+
 function buildMessages(message: string, history: History, mode?: ThinkMode) {
   const hint = modeOf(mode).hint;
   return [
     { role: 'system' as const, content: hint ? `${buildContext()}\n\n## 思考模式\n${hint}` : buildContext() },
-    ...history.slice(-6).map((h) => ({
-      role: (h.role === 'assistant' ? 'assistant' : 'user') as 'user' | 'assistant',
-      content: String(h.content),
+    ...cleanHistory(history).map((h) => ({
+      role: h.role,
+      // 之前的回复也按约定的 JSON 格式给模型看，避免它被纯文本带偏、在 JSON 模式下回空
+      content: h.role === 'assistant' ? JSON.stringify({ reply: h.content, calls: [] }) : h.content,
     })),
     { role: 'user' as const, content: message },
   ];
-}
-
-/** 从半截 JSON 里增量读取 reply 字符串，供流式展示（只认第一个 reply 字段） */
-function partialReply(text: string): string {
-  const m = text.match(/"reply"\s*:\s*"/);
-  if (!m || m.index === undefined) return '';
-  let i = m.index + m[0].length;
-  let out = '';
-  while (i < text.length) {
-    const ch = text[i];
-    if (ch === '"') break;
-    if (ch === '\\') {
-      const next = text[i + 1];
-      if (next === undefined) break;
-      if (next === 'u') {
-        const hex = text.slice(i + 2, i + 6);
-        if (!/^[0-9a-fA-F]{4}$/.test(hex)) break;
-        out += String.fromCharCode(parseInt(hex, 16));
-        i += 6;
-        continue;
-      }
-      const map: Record<string, string> = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', '"': '"', '\\': '\\', '/': '/' };
-      out += map[next] ?? next;
-      i += 2;
-      continue;
-    }
-    out += ch;
-    i++;
-  }
-  return out;
 }
 
 type CallEvent = { status: string } | { call: AiCallResult };

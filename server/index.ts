@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { getPluginsPayload, loadAll } from './registry';
-import { getState, importProviderData, resetAll, runAction, setLayout } from './store';
+import { getState, importProviderData, resetAll, runAction, setLayout, syncPhoneData } from './store';
 import { broadcast, sseHandler } from './bus';
 import { startAutomation } from './automation';
 import { transcribe } from './voice';
@@ -73,6 +73,14 @@ app.post('/api/providers/:id/import', (req, res) => {
       throw new Error('缺少 data 字段');
     }
     res.json({ ok: true, state: importProviderData(req.params.id, body.data, body.source) });
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
+app.post('/api/phone-sync', (req, res) => {
+  try {
+    res.json({ ok: true, ...syncPhoneData(req.body) });
   } catch (error) {
     fail(res, error);
   }

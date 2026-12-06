@@ -4,11 +4,23 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(({ mode }) => {
   // 后端端口与根目录 .env 的 API_PORT 保持一致，默认 3001（SPEC 2.2）
-  const apiPort = loadEnv(mode, process.cwd(), '').API_PORT || '3001';
+  const env = loadEnv(mode, process.cwd(), '');
+  const apiPort = env.API_PORT || '3001';
+  // 现场演示：只有 Android 包构建（gradle 设置 CAMPUS_PHONE_AI=1）才把 .env 里的 AI 配置打进前端，网页构建永远不带密钥
+  const phoneAi = process.env.CAMPUS_PHONE_AI === '1' && env.AI_API_KEY && env.AI_MODEL
+    ? {
+      baseURL: env.AI_BASE_URL || 'https://api.deepseek.com',
+      apiKey: env.AI_API_KEY,
+      model: env.AI_MODEL,
+      modelDeep: env.AI_MODEL_DEEP || '',
+      jsonMode: env.AI_JSON_MODE !== 'false',
+    }
+    : null;
   const proxy = { '/api': { target: `http://localhost:${apiPort}`, changeOrigin: true } };
 
   return {
     plugins: [react(), tailwindcss()],
+    define: { __PHONE_AI__: JSON.stringify(phoneAi) },
     server: {
       host: '0.0.0.0',
       port: 5173,

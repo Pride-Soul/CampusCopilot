@@ -536,3 +536,9 @@ textarea.m3-input { height: auto; padding: 10px 12px; resize: vertical; }
   .m3-quick-btn, .m3-quick-icon, .m3-list-row, .m3-ring circle { transition: none; }
   .m3-cell.is-spotlit .m3-cell-body > * { animation: none; }
 }
+
+/* 复制聊天内容时不要带上读屏用的全文和图标名（否则会出现重复文字和「psychology」这类图标名） */
+.m3-sr-only,
+.m3-bubble-meta .material-symbols-rounded,
+.m3-call-chip .material-symbols-rounded,
+.m3-bubble-status { user-select: none; -webkit-user-select: none; }
