@@ -1,0 +1,84 @@
+{
+  "id": "hzau-core",
+  "version": "1.0.0",
+  "type": "provider",
+  "provides": "campus",
+  "adapter": "campus",
+  "name": "华中农业大学",
+  "description": "华农学校数据包：课表、成绩、考试、体育、校历。个人数据由学生本人导入，当前为同结构演示数据",
+  "icon": "school",
+  "initialData": {
+    "calendar": {
+      "termLabel": "2026–2027 学年 第 1 学期",
+      "teachingStart": "2026-08-31",
+      "weeks": 20,
+      "source": "https://bksy.hzau.edu.cn/info/1120/12624.htm"
+    },
+    "periods": [
+      ["08:00", "08:45"], ["08:55", "09:40"], ["10:00", "10:45"], ["10:55", "11:40"],
+      ["14:30", "15:15"], ["15:25", "16:10"], ["16:30", "17:15"], ["17:25", "18:10"],
+      ["19:00", "19:45"], ["19:50", "20:35"], ["20:40", "21:25"], ["21:30", "22:15"]
+    ],
+    "courses": [
+      { "id": "c1", "name": "概率论与数理统计", "room": "四教 A205", "teacher": "王老师",
+        "day": 1, "start": 1, "length": 2, "weeks": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+        "credit": 3, "assessment": "考试" },
+      { "id": "c2", "name": "大学英语（三）", "room": "四教 B301", "teacher": "李老师",
+        "day": 1, "start": 5, "length": 2, "weeks": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+        "credit": 2, "assessment": "考试" },
+      { "id": "c3", "name": "数据结构", "room": "三教 C201", "teacher": "张老师",
+        "day": 2, "start": 1, "length": 2, "weeks": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+        "credit": 3.5, "assessment": "考试" },
+      { "id": "c4", "name": "体育（羽毛球）", "room": "体育馆", "teacher": "刘老师",
+        "day": 2, "start": 7, "length": 2, "weeks": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+        "credit": 1, "assessment": "考查" },
+      { "id": "c5", "name": "马克思主义基本原理", "room": "一教 101", "teacher": "陈老师",
+        "day": 3, "start": 3, "length": 2, "weeks": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+        "credit": 3, "assessment": "考试" },
+      { "id": "c6", "name": "计算机组成原理", "room": "三教 A305", "teacher": "赵老师",
+        "day": 3, "start": 5, "length": 2, "weeks": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+        "credit": 3.5, "assessment": "考试" },
+      { "id": "c7", "name": "线性代数", "room": "四教 A101", "teacher": "孙老师",
+        "day": 4, "start": 1, "length": 2, "weeks": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+        "credit": 2.5, "assessment": "考试" },
+      { "id": "c8", "name": "大学物理（下）", "room": "二教 203", "teacher": "周老师",
+        "day": 4, "start": 5, "length": 2, "weeks": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+        "credit": 3, "assessment": "考试" },
+      { "id": "c9", "name": "操作系统", "room": "三教 B402", "teacher": "吴老师",
+        "day": 5, "start": 1, "length": 2, "weeks": [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+        "credit": 3.5, "assessment": "考试" }
+    ],
+    "scores": [
+      { "id": "s1", "name": "高等数学 A（上）", "value": "94", "credit": 5, "gpa": 4.4, "category": "必修" },
+      { "id": "s2", "name": "大学物理（上）", "value": "88", "credit": 3, "gpa": 3.8, "category": "必修" },
+      { "id": "s3", "name": "程序设计基础", "value": "91", "credit": 3, "gpa": 4.1, "category": "必修" },
+      { "id": "s4", "name": "大学英语（一）", "value": "85", "credit": 2, "gpa": 3.5, "category": "必修" },
+      { "id": "s5", "name": "思想道德与法治", "value": "90", "credit": 3, "gpa": 4.0, "category": "必修" },
+      { "id": "s6", "name": "体育（一）", "value": "优", "credit": 1, "category": "必修" },
+      { "id": "s7", "name": "线性代数", "value": "87", "credit": 2.5, "gpa": 3.7, "category": "必修" }
+    ],
+    "exams": [
+      { "id": "e1", "course": "概率论与数理统计", "name": "期末考试",
+        "time": "2027-01-05 09:00-11:00", "room": "四教 A205", "seat": "18" },
+      { "id": "e2", "course": "数据结构", "name": "期末考试",
+        "time": "2027-01-08 14:30-16:30", "room": "三教 C201", "seat": "07" },
+      { "id": "e3", "course": "马克思主义基本原理", "name": "期末考试",
+        "time": "2027-01-11 09:00-11:00", "room": "一教 101", "seat": "22" },
+      { "id": "e4", "course": "操作系统", "name": "期末考试",
+        "time": "时间待公布", "room": "三教 B402", "seat": "待定" }
+    ],
+    "sports": {
+      "courses": [
+        {
+          "id": "p1", "year": "2026-2027", "semester": 1, "course": "体育（羽毛球）",
+          "termScore": "92", "termGrade": "优秀",
+          "items": [
+            { "name": "专项技能", "result": "正手高远球 18 个", "score": "88" },
+            { "name": "体能测试", "result": "1000 米 3 分 50 秒", "score": "85" }
+          ]
+        }
+      ],
+      "running": { "count": 18, "target": 30 }
+    }
+  }
+}
