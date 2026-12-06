@@ -53,7 +53,7 @@
         "set": {
           "running": false,
           "phase": "break",
-          "phaseLabel": "休息中",
+          "phaseLabel": "休息中 · 可开始下一轮",
           "startedAtMs": 0
         },
         "increment": { "pomodoroCount": 1, "focusMinutesTotal": "$data.lastFocusMinutes" },
