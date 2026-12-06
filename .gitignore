@@ -4,3 +4,4 @@ server/data/store.json
 plugins/generated/
 dist/
 .DS_Store
+web/.vite/

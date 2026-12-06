@@ -1,0 +1,37 @@
+{
+  "hash": "72a7dec8",
+  "configHash": "7022be7e",
+  "lockfileHash": "18ee9068",
+  "browserHash": "b2ac635b",
+  "optimized": {
+    "react/jsx-dev-runtime": {
+      "src": "../../../node_modules/react/jsx-dev-runtime.js",
+      "file": "react_jsx-dev-runtime.js",
+      "fileHash": "230a6af9",
+      "needsInterop": true
+    },
+    "react": {
+      "src": "../../../node_modules/react/index.js",
+      "file": "react.js",
+      "fileHash": "4c419369",
+      "needsInterop": true
+    },
+    "react-dom/client": {
+      "src": "../../../node_modules/react-dom/client.js",
+      "file": "react-dom_client.js",
+      "fileHash": "9ad98193",
+      "needsInterop": true
+    },
+    "qrcode.react": {
+      "src": "../../../node_modules/qrcode.react/lib/esm/index.js",
+      "file": "qrcode__react.js",
+      "fileHash": "18d668b3",
+      "needsInterop": false
+    }
+  },
+  "chunks": {
+    "chunk-HSQUFFLP": {
+      "file": "chunk-HSQUFFLP.js"
+    }
+  }
+}
