@@ -1,7 +1,7 @@
 {
   "id": "hzau-student",
   "name": "华农学霸日常",
-  "description": "华农课表、成绩绩点、待办、记账与饮水",
+  "description": "华农课表、待办、记账与饮水",
   "icon": "school",
-  "plugins": ["campus-schedule", "water-tracker"]
+  "plugins": ["campus-schedule", "water-tracker", "todo", "expense"]
 }

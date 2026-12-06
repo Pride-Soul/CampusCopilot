@@ -1,114 +1,48 @@
-import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
-import type {
-  ActivityItem,
-  AppState,
-  ChatResponse,
-  GenerateResponse,
-  PluginsPayload,
-  Presence,
-} from '../../../shared/types';
+/**
+ * 前端与后端的唯一通道（SPEC 11.1、11.2）。
+ * - 请求只写相对路径 /api/...，自动带 source: DEVICE。
+ * - 实时数据走 SSE：具名 ping 心跳 + 25 秒看门狗重连 + 断线 2 秒轮询兜底。
+ * - 只接受 version 不小于当前值的状态，避免重置/重启后把新状态当过期数据丢掉。
+ */
+import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ActivityItem, AppState, ChatResponse, GenerateResponse, PluginsPayload, Presence } from '../../../shared/types';
 
-function detectDevice(): 'pc' | 'mobile' | 'watch' {
-  if (typeof window === 'undefined') return 'pc';
-  const params = new URLSearchParams(window.location.search);
-  if (params.get('view') === 'watch') return 'watch';
-  if (params.get('view') === 'mobile' || window.innerWidth < 768) return 'mobile';
-  return 'pc';
+const view = new URLSearchParams(window.location.search).get('view');
+
+export const DEVICE: 'pc' | 'mobile' | 'watch' =
+  view === 'watch' ? 'watch' : view === 'mobile' || window.innerWidth < 768 ? 'mobile' : 'pc';
+
+async function getJson<T>(url: string): Promise<T> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`请求失败：${url}`);
+  return (await r.json()) as T;
 }
 
-export const DEVICE: 'pc' | 'mobile' | 'watch' = detectDevice();
-
-async function readJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init);
-  const data = await res.json();
-  if (!data || data.ok === false) {
-    const message = data && typeof data.error === 'string' ? data.error : '请求失败，请稍后再试';
-    throw new Error(message);
-  }
-  return data as T;
-}
-
-function postJson<T>(path: string, body?: Record<string, unknown>): Promise<T> {
-  return readJson<T>(path, {
+/** 失败时抛出中文 Error */
+async function post<T>(url: string, body: unknown): Promise<T> {
+  const r = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...(body || {}), source: DEVICE }),
+    body: JSON.stringify(body),
   });
-}
-
-export async function runAction(
-  pluginId: string,
-  action: string,
-  params?: Record<string, unknown>,
-): Promise<AppState> {
-  const data = await postJson<{ state: AppState }>(
-    `/api/plugins/${encodeURIComponent(pluginId)}/actions/${encodeURIComponent(action)}`,
-    { params: params || {} },
-  );
-  return data.state;
-}
-
-export async function setPreset(presetId: string): Promise<AppState> {
-  const data = await postJson<{ state: AppState }>('/api/layout', { presetId });
-  return data.state;
-}
-
-export async function setCards(cards: string[]): Promise<AppState> {
-  const data = await postJson<{ state: AppState }>('/api/layout', { cards });
-  return data.state;
-}
-
-export async function setSchool(providerId: string): Promise<AppState> {
-  const data = await postJson<{ state: AppState }>('/api/layout', { bindings: { campus: providerId } });
-  return data.state;
-}
-
-export async function transcribe(audioBase64: string): Promise<string> {
-  const data = await postJson<{ text: string }>('/api/voice/asr', { audio: audioBase64, format: 'wav' });
-  return data.text;
-}
-
-export async function resetDemo(): Promise<AppState> {
-  const data = await postJson<{ state: AppState }>('/api/reset');
-  return data.state;
-}
-
-export async function aiChat(
-  message: string,
-  history: { role: string; content: string }[],
-): Promise<ChatResponse> {
-  try {
-    const res = await fetch('/api/ai/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message, history, source: DEVICE }),
-    });
-    return (await res.json()) as ChatResponse;
-  } catch {
-    return { ok: false, reply: '', calls: [], error: '无法连接后端服务' };
+  const j = await r.json().catch(() => ({ ok: false, error: '服务器返回了非 JSON 内容' }));
+  if (!r.ok || (j as { ok?: boolean }).ok === false) {
+    throw new Error((j as { error?: string }).error ?? `请求失败：${url}`);
   }
+  return j as T;
 }
 
-export async function aiGenerate(prompt: string): Promise<GenerateResponse> {
-  try {
-    const res = await fetch('/api/ai/generate-plugin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, source: DEVICE }),
-    });
-    return (await res.json()) as GenerateResponse;
-  } catch {
-    return { ok: false, error: '无法连接后端服务', attempts: 0 };
-  }
+/** AI 接口的 { ok: false, error } 是正常返回，交给调用方展示，不抛错 */
+async function postSoft<T>(url: string, body: unknown): Promise<T> {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return (await r.json().catch(() => ({ ok: false, error: '服务器返回了非 JSON 内容' }))) as T;
 }
 
-export async function getLanUrls(): Promise<string[]> {
-  const data = await readJson<{ urls: string[] }>('/api/lan');
-  return data.urls;
-}
-
-export interface LiveState {
+export interface LiveValue {
   plugins: PluginsPayload | null;
   state: AppState | null;
   presence: Presence;
@@ -117,179 +51,134 @@ export interface LiveState {
   dismissToast(id: string): void;
 }
 
-const LiveContext = createContext<LiveState | null>(null);
-
+const LiveContext = createContext<LiveValue | null>(null);
 const EMPTY_PRESENCE: Presence = { total: 0, pc: 0, mobile: 0, watch: 0 };
 
-export function LiveProvider(props: { children: ReactNode }) {
+export function LiveProvider({ children }: { children: ReactNode }) {
   const [plugins, setPlugins] = useState<PluginsPayload | null>(null);
   const [state, setState] = useState<AppState | null>(null);
   const [presence, setPresence] = useState<Presence>(EMPTY_PRESENCE);
   const [connected, setConnected] = useState(false);
   const [toasts, setToasts] = useState<ActivityItem[]>([]);
-
-  const esRef = useRef<EventSource | null>(null);
+  const versionRef = useRef(0);
+  const lastRef = useRef(Date.now());
   const connectedRef = useRef(false);
-  const lastSeenRef = useRef(Date.now());
-  const mountedRef = useRef(true);
-  const toastTimersRef = useRef(new Map<string, number>());
 
-  const applyState = useCallback((next: AppState) => {
-    if (!next || typeof next.version !== 'number') return;
-    setState((prev) => (prev && next.version < prev.version ? prev : next));
-  }, []);
-
-  const dismissToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((item) => item.id !== id));
-    const timer = toastTimersRef.current.get(id);
-    if (timer !== undefined) {
-      window.clearTimeout(timer);
-      toastTimersRef.current.delete(id);
-    }
-  }, []);
-
-  const pushToast = useCallback((item: ActivityItem) => {
-    if (!item || !item.id) return;
-    setToasts((prev) => [...prev, item].slice(-3));
-    const timer = window.setTimeout(() => {
-      setToasts((prev) => prev.filter((toast) => toast.id !== item.id));
-      toastTimersRef.current.delete(item.id);
-    }, 4000);
-    toastTimersRef.current.set(item.id, timer);
-  }, []);
+  const applyState = (s: AppState) => {
+    if (s.version < versionRef.current) return;
+    versionRef.current = s.version;
+    setState(s);
+  };
+  const pushToast = (t: ActivityItem) => {
+    setToasts((prev) => [...prev.slice(-2), t]);
+    window.setTimeout(() => setToasts((prev) => prev.filter((x) => x.id !== t.id)), 4000);
+  };
+  const dismissToast = (id: string) => setToasts((prev) => prev.filter((x) => x.id !== id));
 
   useEffect(() => {
-    mountedRef.current = true;
+    let es: EventSource | null = null;
+    let closed = false;
 
-    const loadInitial = async () => {
-      try {
-        const [pluginsRes, stateRes] = await Promise.all([
-          fetch('/api/plugins').then((res) => res.json()),
-          fetch('/api/state').then((res) => res.json()),
-        ]);
-        if (!mountedRef.current) return;
-        if (pluginsRes && Array.isArray(pluginsRes.plugins)) {
-          setPlugins(pluginsRes as PluginsPayload);
-        }
-        if (stateRes && typeof stateRes.version === 'number') {
-          applyState(stateRes as AppState);
-        }
-      } catch {
-        // 后端尚未启动时静默，SSE 重连后会自动补齐
-      }
-    };
+    const load = () =>
+      Promise.all([getJson<PluginsPayload>('/api/plugins'), getJson<AppState>('/api/state')])
+        .then(([p, s]) => {
+          setPlugins(p);
+          applyState(s);
+        })
+        .catch(() => {
+          /* 后端未就绪：保持空，交给上层决定是否用预览数据 */
+        });
 
     const connect = () => {
-      esRef.current?.close();
-      lastSeenRef.current = Date.now();
-
-      const es = new EventSource(`/api/events?device=${DEVICE}`);
-      esRef.current = es;
-
-      es.onopen = () => {
-        if (es !== esRef.current) return;
+      if (closed) return;
+      es?.close();
+      const source = new EventSource(`/api/events?device=${DEVICE}`);
+      es = source;
+      source.onopen = () => {
         connectedRef.current = true;
-        lastSeenRef.current = Date.now();
         setConnected(true);
+        lastRef.current = Date.now();
       };
-
-      es.onerror = () => {
-        if (es !== esRef.current) return;
+      source.onerror = () => {
         connectedRef.current = false;
         setConnected(false);
       };
-
-      es.addEventListener('state', (event) => {
-        if (es !== esRef.current) return;
-        lastSeenRef.current = Date.now();
-        try {
-          applyState(JSON.parse((event as MessageEvent).data) as AppState);
-        } catch {
-          // 忽略坏数据
-        }
-      });
-
-      es.addEventListener('plugins', (event) => {
-        if (es !== esRef.current) return;
-        lastSeenRef.current = Date.now();
-        try {
-          const payload = JSON.parse((event as MessageEvent).data) as PluginsPayload;
-          if (payload && Array.isArray(payload.plugins)) setPlugins(payload);
-        } catch {
-          // 忽略坏数据
-        }
-      });
-
-      es.addEventListener('toast', (event) => {
-        if (es !== esRef.current) return;
-        lastSeenRef.current = Date.now();
-        try {
-          pushToast(JSON.parse((event as MessageEvent).data) as ActivityItem);
-        } catch {
-          // 忽略坏数据
-        }
-      });
-
-      es.addEventListener('presence', (event) => {
-        if (es !== esRef.current) return;
-        lastSeenRef.current = Date.now();
-        try {
-          setPresence(JSON.parse((event as MessageEvent).data) as Presence);
-        } catch {
-          // 忽略坏数据
-        }
-      });
-
-      es.addEventListener('ping', () => {
-        if (es !== esRef.current) return;
-        lastSeenRef.current = Date.now();
-      });
+      const on = (name: string, fn: (data: unknown) => void) =>
+        source.addEventListener(name, (e) => {
+          lastRef.current = Date.now();
+          try {
+            fn(JSON.parse((e as MessageEvent).data));
+          } catch {
+            /* 单条消息解析失败不影响连接 */
+          }
+        });
+      on('state', (d) => applyState(d as AppState));
+      on('plugins', (d) => setPlugins(d as PluginsPayload));
+      on('presence', (d) => setPresence(d as Presence));
+      on('toast', (d) => pushToast(d as ActivityItem));
+      on('ping', () => {});
     };
 
-    loadInitial();
+    load();
     connect();
-
-    // 看门狗：25 秒没有收到任何事件（含 ping）就重建连接
     const watchdog = window.setInterval(() => {
-      if (Date.now() - lastSeenRef.current > 25000) {
+      if (Date.now() - lastRef.current > 25000) {
+        connectedRef.current = false;
+        setConnected(false);
         connect();
       }
     }, 5000);
-
-    // 降级：SSE 未连接或 15 秒没消息时，每 2 秒轮询一次 state
-    const poller = window.setInterval(async () => {
-      const stale = Date.now() - lastSeenRef.current > 15000;
-      if (connectedRef.current && !stale) return;
-      try {
-        const next = (await fetch('/api/state').then((res) => res.json())) as AppState;
-        if (mountedRef.current) applyState(next);
-      } catch {
-        // 轮询失败时等待下一轮
+    const poll = window.setInterval(() => {
+      if (!connectedRef.current || Date.now() - lastRef.current > 15000) {
+        getJson<AppState>('/api/state').then(applyState).catch(() => {});
       }
     }, 2000);
 
     return () => {
-      mountedRef.current = false;
+      closed = true;
+      es?.close();
       window.clearInterval(watchdog);
-      window.clearInterval(poller);
-      esRef.current?.close();
-      esRef.current = null;
-      connectedRef.current = false;
-      toastTimersRef.current.forEach((timer) => window.clearTimeout(timer));
-      toastTimersRef.current.clear();
+      window.clearInterval(poll);
     };
-  }, [applyState, pushToast]);
+  }, []);
 
-  // client.ts 是 .ts 文件，不能写 JSX，用 createElement 等价实现
+  // 文件名按 SPEC 固定为 client.ts（不能写 JSX），这里用 createElement
   return createElement(
     LiveContext.Provider,
     { value: { plugins, state, presence, connected, toasts, dismissToast } },
-    props.children,
+    children,
   );
 }
 
-export function useLive(): LiveState {
-  const ctx = useContext(LiveContext);
-  if (!ctx) throw new Error('useLive 必须在 LiveProvider 内使用');
-  return ctx;
+export function useLive(): LiveValue {
+  const v = useContext(LiveContext);
+  if (!v) throw new Error('useLive 必须在 LiveProvider 内使用');
+  return v;
 }
+
+type StateReply = { ok: true; state: AppState };
+
+export const runAction = (pluginId: string, action: string, params: Record<string, unknown> = {}) =>
+  post<StateReply>(`/api/plugins/${pluginId}/actions/${action}`, { params, source: DEVICE }).then((r) => r.state);
+
+export const setPreset = (presetId: string) =>
+  post<StateReply>('/api/layout', { presetId, source: DEVICE }).then((r) => r.state);
+
+export const setCards = (cards: string[]) =>
+  post<StateReply>('/api/layout', { cards, source: DEVICE }).then((r) => r.state);
+
+export const setSchool = (providerId: string) =>
+  post<StateReply>('/api/layout', { bindings: { campus: providerId }, source: DEVICE }).then((r) => r.state);
+
+export const transcribe = (audio: string) =>
+  post<{ ok: true; text: string }>('/api/voice/asr', { audio, format: 'wav' }).then((r) => r.text);
+
+export const resetDemo = () => post<StateReply>('/api/reset', { source: DEVICE }).then((r) => r.state);
+
+export const aiChat = (message: string, history: { role: string; content: string }[]) =>
+  postSoft<ChatResponse>('/api/ai/chat', { message, history, source: DEVICE });
+
+export const aiGenerate = (prompt: string) =>
+  postSoft<GenerateResponse>('/api/ai/generate-plugin', { prompt, source: DEVICE });
+
+export const getLanUrls = () => getJson<{ urls: string[] }>('/api/lan').then((j) => j.urls);
