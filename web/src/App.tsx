@@ -9,6 +9,7 @@ import TodayPage from './components/TodayPage';
 import PluginsPage from './components/PluginsPage';
 import AccountSheet from './components/AccountSheet';
 import InstallPrompt from './components/InstallPrompt';
+import NotificationBridge from './components/NotificationBridge';
 import ToastHost from './components/ToastHost';
 import WatchFallback from './components/WatchFallback';
 import { AskBarFallback, CopilotFallback, PluginGeneratorFallback, SyncModalFallback } from './components/Fallbacks';
@@ -117,6 +118,7 @@ function Screens() {
       </div>
 
       <ToastHost />
+      <NotificationBridge />
       <AccountSheet
         open={accountOpen}
         onClose={() => setAccountOpen(false)}

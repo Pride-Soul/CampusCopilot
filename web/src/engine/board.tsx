@@ -23,7 +23,13 @@ export interface Board {
   setSchool(providerId: string): Promise<void>;
   resetDemo(): Promise<void>;
   aiChat(message: string, history: { role: string; content: string }[]): Promise<ChatResponse>;
+  aiChatStream(
+    message: string,
+    history: { role: string; content: string }[],
+    handlers: api.ChatStreamHandlers,
+  ): Promise<ChatResponse>;
   aiGenerate(prompt: string): Promise<GenerateResponse>;
+  aiGenerateStream(prompt: string, handlers: api.GenerateStreamHandlers): Promise<GenerateResponse>;
   lanUrls(): Promise<string[]>;
 }
 
@@ -59,7 +65,9 @@ function BoardInner({ children }: { children: ReactNode }) {
         setSchool: async (id) => store.setSchool(id),
         resetDemo: async () => store.reset(),
         aiChat: async () => ({ ok: false, reply: '', calls: [], error: '预览模式未连接后端，AI 对话不可用' }),
+        aiChatStream: async () => ({ ok: false, reply: '', calls: [], error: '预览模式未连接后端，AI 对话不可用' }),
         aiGenerate: async () => ({ ok: false, error: '预览模式未连接后端，AI 生成不可用', attempts: 0 }),
+        aiGenerateStream: async () => ({ ok: false, error: '预览模式未连接后端，AI 生成不可用', attempts: 0 }),
         lanUrls: async () => {
           throw new Error('预览模式未连接后端');
         },
@@ -89,7 +97,9 @@ function BoardInner({ children }: { children: ReactNode }) {
         await api.resetDemo();
       },
       aiChat: api.aiChat,
+      aiChatStream: api.aiChatStream,
       aiGenerate: api.aiGenerate,
+      aiGenerateStream: api.aiGenerateStream,
       lanUrls: api.getLanUrls,
     };
   }, [preview, snap, live, store]);
