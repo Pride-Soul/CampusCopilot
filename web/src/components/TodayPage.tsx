@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBoard } from '../engine/board';
 import { PluginRenderer } from '../engine/PluginRenderer';
+import { DEVICE } from '../api/client';
 import ErrorBoundary from './ErrorBoundary';
+import { QuickActions, TodayStats } from './TodayOverview';
 import WidgetGrid from './WidgetGrid';
 
 /** 今日页：今日课程占整行 hero，其余小组件进网格（SPEC 11.5） */
@@ -33,11 +35,16 @@ export default function TodayPage() {
   return (
     <div className="m3-page">
       {err ? <div className="m3-inline-error">{err}</div> : null}
-      {hero ? (
-        <ErrorBoundary fallback="插件加载失败">
-          <PluginRenderer plugin={hero} variant="hero" onAction={act} />
-        </ErrorBoundary>
-      ) : null}
+      <TodayStats />
+      {/* 课程主卡 + 快捷操作：宽屏并排，手机上下排 */}
+      <div className={hero ? 'm3-today-top' : 'm3-today-top is-solo'}>
+        {hero ? (
+          <ErrorBoundary fallback="插件加载失败">
+            <PluginRenderer plugin={hero} variant="hero" onAction={act} />
+          </ErrorBoundary>
+        ) : null}
+        <QuickActions wide={DEVICE === 'pc'} />
+      </div>
 
       <WidgetGrid
         ids={rest}
@@ -52,7 +59,20 @@ export default function TodayPage() {
           void setCards(merged).catch((e: unknown) => setErr(e instanceof Error ? e.message : '保存布局失败'));
         }}
       />
-      {!cards.length ? <div className="m3-empty">还没有小组件，去「插件」页添加</div> : null}
+      {!cards.length ? (
+        <section className="m3-empty-cta" aria-label="添加小组件">
+          <span className="m3-empty-cta-icon" aria-hidden="true">
+            <span className="material-symbols-rounded">extension</span>
+          </span>
+          <div className="m3-empty-cta-text">
+            <div className="m3-empty-cta-title">还没有小组件</div>
+            <div className="m3-empty-cta-sub">去插件页挑几个，或者让 Copilot 帮你做一个</div>
+          </div>
+          <button type="button" className="m3-btn-filled" onClick={() => { window.location.hash = 'plugins'; }}>
+            去添加
+          </button>
+        </section>
+      ) : null}
     </div>
   );
 }

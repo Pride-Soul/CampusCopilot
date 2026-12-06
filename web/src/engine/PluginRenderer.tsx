@@ -55,12 +55,26 @@ export function PluginRenderer({ plugin, isNew, variant = 'widget', onAction }: 
     );
     buttons = [];
   };
+  const paired = new Set<number>();
   blocks.forEach((block, i) => {
+    if (paired.has(i)) return;
     if (block.type === 'action_button') {
       buttons.push(block);
       return;
     }
     flush(`row-${i}`);
+    // metric 后面紧跟环形进度：并排成「环 + 数字」
+    const next = blocks[i + 1];
+    if (block.type === 'metric' && next?.type === 'progress' && next.display === 'ring') {
+      paired.add(i + 1);
+      body.push(
+        <div className="m3-metric-ring" key={i}>
+          <Progress block={next} ctx={ctx} onAction={act} />
+          <Metric block={block} ctx={ctx} onAction={act} />
+        </div>,
+      );
+      return;
+    }
     const C = BLOCKS[block.type];
     body.push(
       C ? (
@@ -78,8 +92,8 @@ export function PluginRenderer({ plugin, isNew, variant = 'widget', onAction }: 
   return (
     <section className={cls} data-color={plugin.themeColor ?? 'primary'} aria-label={plugin.name}>
       <header className="m3-card-header">
-        <span className="material-symbols-rounded" aria-hidden="true">
-          {plugin.icon ?? 'widgets'}
+        <span className="m3-card-icon" aria-hidden="true">
+          <span className="material-symbols-rounded">{plugin.icon ?? 'widgets'}</span>
         </span>
         <span className="m3-card-title">{plugin.name}</span>
         {plugin.author === 'ai' ? <span className="m3-ai-tag">AI</span> : null}

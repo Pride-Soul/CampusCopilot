@@ -94,7 +94,17 @@ export default function AccountSheet({ open, onClose, onOpenSync }: AccountSheet
             {school?.name ?? '未选择学校'}
             {campus ? ` · ${campus.weekLabel}` : ''}
           </p>
-          <p className="m3-metric-sub">学校数据由学校包提供，不需要登录教务系统。</p>
+          <p className="m3-metric-sub">真实数据由你本人在学校官网登录后导入；应用不会保存账号密码。</p>
+          <button
+            type="button"
+            className="m3-btn-tonal"
+            onClick={() => {
+              onClose();
+              window.location.hash = '#plugins';
+            }}
+          >
+            去导入真实数据
+          </button>
         </section>
 
         <section className="m3-sheet-block">

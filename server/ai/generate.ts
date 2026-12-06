@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import type { GenerateResponse, PluginDef } from '../../shared/types';
-import { loadAll, validatePlugin } from '../registry';
+import { getPluginsPayload, loadAll, validatePlugin } from '../registry';
 import { installGeneratedPlugin } from '../store';
 import { callLLMStream } from './llm';
 import { extractJson } from './extractJson';
@@ -40,6 +40,16 @@ export function normalize(raw: any): PluginDef {
   return def;
 }
 
+/** 已安装插件的字段和动作，供 reads / triggers 引用（模型要知道别人有哪些字段、会发什么事件） */
+function installedCatalog(): string {
+  const lines = getPluginsPayload().plugins.map((p) => {
+    const fields = [...Object.keys(p.initialData || {}), ...Object.keys(p.computed || {})].join(', ');
+    const actions = (p.actions || []).map((a) => `${p.id}.${a.name}`).join(', ');
+    return `- ${p.id}（${p.name}）字段：${fields || '无'}；事件：${actions || '无'}`;
+  });
+  return `## 已安装的插件\n${lines.join('\n')}`;
+}
+
 /** 流式事件：status = 阶段提示，progress = 已接收字符数，done = 最终结果，error = 失败 */
 export type GenerateStreamEvent =
   | { type: 'status'; text: string }
@@ -60,7 +70,7 @@ export async function* generatePluginStream(
   loadAll();
 
   const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [
-    { role: 'system', content: fs.readFileSync(PROMPT, 'utf8') },
+    { role: 'system', content: `${fs.readFileSync(PROMPT, 'utf8')}\n\n${installedCatalog()}` },
     { role: 'user', content: `用户需求：${prompt}` },
   ];
 

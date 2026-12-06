@@ -5,7 +5,7 @@
   "provides": "campus",
   "adapter": "campus",
   "name": "华中农业大学",
-  "description": "华农学校数据包：课表、成绩、考试、体育、校历。个人数据由学生本人导入，当前为同结构演示数据",
+  "description": "华农学校数据包：课表、成绩、考试、体育、校历与攻略。支持在学校官网登录后同步个人数据",
   "icon": "school",
   "initialData": {
     "calendar": {

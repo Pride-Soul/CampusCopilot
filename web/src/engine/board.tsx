@@ -3,7 +3,7 @@
  * 界面和交互完全一致，只是数据来自 fixtures。页面组件只认 useBoard()。
  */
 import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
-import type { ActivityItem, AppState, ChatResponse, GenerateResponse, PluginsPayload, Presence } from '../../../shared/types';
+import type { ActivityItem, AppState, ChatResponse, GenerateResponse, PluginsPayload, Presence, ThinkMode } from '../../../shared/types';
 import * as api from '../api/client';
 import { LiveProvider, useLive } from '../api/client';
 import { createPreviewStore } from './preview';
@@ -22,11 +22,12 @@ export interface Board {
   setCards(cards: string[]): Promise<void>;
   setSchool(providerId: string): Promise<void>;
   resetDemo(): Promise<void>;
-  aiChat(message: string, history: { role: string; content: string }[]): Promise<ChatResponse>;
+  aiChat(message: string, history: { role: string; content: string }[], mode?: ThinkMode): Promise<ChatResponse>;
   aiChatStream(
     message: string,
     history: { role: string; content: string }[],
     handlers: api.ChatStreamHandlers,
+    mode?: ThinkMode,
   ): Promise<ChatResponse>;
   aiGenerate(prompt: string): Promise<GenerateResponse>;
   aiGenerateStream(prompt: string, handlers: api.GenerateStreamHandlers): Promise<GenerateResponse>;

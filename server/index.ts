@@ -6,6 +6,7 @@ import path from 'node:path';
 import { getPluginsPayload, loadAll } from './registry';
 import { getState, importProviderData, resetAll, runAction, setLayout } from './store';
 import { broadcast, sseHandler } from './bus';
+import { startAutomation } from './automation';
 import { transcribe } from './voice';
 
 const app = express();
@@ -131,6 +132,9 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
 
 // 初始化状态，确保 store.json 与所有插件数据就绪
 getState();
+
+// 插件自动化：定时 / 事件 / 条件触发
+startAutomation();
 
 // 插件目录热重载：300ms 防抖，重载后补齐数据并广播
 let reloadTimer: NodeJS.Timeout | null = null;

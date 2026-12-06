@@ -1,39 +1,133 @@
 {
   "id": "water-tracker",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "type": "plugin",
   "name": "每日饮水",
   "description": "记录每日饮水量并追踪目标进度",
   "icon": "water_drop",
   "themeColor": "primary",
   "dependsOn": [],
-  "initialData": { "targetMl": 2000, "todayMl": 750, "logs": [] },
+  "initialData": {
+    "targetMl": 2000,
+    "todayMl": 750,
+    "logs": [],
+    "history": []
+  },
   "actions": [
     {
       "name": "addWater",
       "label": "喝一杯",
       "description": "给今日饮水量增加指定毫升数，默认 250ml",
-      "params": { "amount": { "type": "number", "default": 250, "label": "毫升" } },
+      "params": {
+        "amount": {
+          "type": "number",
+          "default": 250,
+          "label": "毫升"
+        }
+      },
       "mutation": {
-        "increment": { "todayMl": "$params.amount" },
-        "append": { "logs": { "amount": "$params.amount", "time": "$now" } }
+        "increment": {
+          "todayMl": "$params.amount"
+        },
+        "append": {
+          "logs": {
+            "amount": "$params.amount",
+            "time": "$now"
+          }
+        }
       },
       "emits": "water.updated"
+    },
+    {
+      "name": "undoWater",
+      "label": "撤销上一杯",
+      "description": "记错了时撤销今天最后一次喝水记录",
+      "when": "len(logs) > 0",
+      "whenFail": "今天还没有记录可以撤销",
+      "mutation": {
+        "increment": {
+          "todayMl": "{{ -last(logs).amount }}"
+        },
+        "remove": {
+          "logs": "{{ last(logs).id }}"
+        }
+      }
     }
   ],
   "subscriptions": [
-    { "event": "schedule.class_ended", "notify": "刚下课，记得补充 250ml 水分", "suggestAction": "addWater" }
+    {
+      "event": "schedule.class_ended",
+      "notify": "刚下课，记得补充 250ml 水分",
+      "suggestAction": "addWater"
+    }
   ],
   "views": {
     "card": {
       "size": "2x1",
       "blocks": [
-        { "type": "metric", "label": "今日已喝", "value": "{{todayMl}} ml", "sub": "目标 {{targetMl}} ml" },
-        { "type": "progress", "current": "{{todayMl}}", "max": "{{targetMl}}" },
-        { "type": "action_button", "action": "addWater", "label": "+250ml" }
+        {
+          "type": "metric",
+          "label": "今日已喝",
+          "value": "{{todayMl}} ml",
+          "sub": "{{ remaining > 0 ? '还差 ' + remaining + ' ml' : '今天达标啦' }}"
+        },
+        {
+          "type": "progress",
+          "current": "{{todayMl}}",
+          "max": "{{targetMl}}",
+          "display": "ring"
+        },
+        {
+          "type": "action_button",
+          "action": "addWater",
+          "label": "+250ml"
+        }
       ]
     },
-    "mobile": { "quickAction": "addWater" },
-    "wear": { "summary": "{{todayMl}}/{{targetMl}}", "primaryAction": "addWater" }
-  }
+    "mobile": {
+      "quickAction": "addWater"
+    },
+    "wear": {
+      "summary": "{{todayMl}}/{{targetMl}}",
+      "primaryAction": "addWater"
+    }
+  },
+  "computed": {
+    "remaining": "max(targetMl - todayMl, 0)",
+    "percent": "pct(todayMl, targetMl)",
+    "avg7": "avg(take(sort(history, 'date', 'desc'), 7), 'ml')"
+  },
+  "resets": [
+    {
+      "every": "day",
+      "mutation": {
+        "set": {
+          "todayMl": 0,
+          "logs": []
+        },
+        "append": {
+          "history": {
+            "date": "{{ period }}",
+            "ml": "{{ prev.todayMl }}"
+          }
+        }
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "on": {
+        "time": "21:00"
+      },
+      "notify": "{{ remaining > 0 ? '今天还差 ' + remaining + ' ml，睡前补一杯吧' : '' }}",
+      "suggestAction": "addWater"
+    },
+    {
+      "on": {
+        "when": "todayMl >= targetMl"
+      },
+      "notify": "🎉 今日饮水达标：{{todayMl}} ml",
+      "once": "day"
+    }
+  ]
 }

@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ActionDef, ActivityItem, AppState, Device, PluginDef } from '../shared/types';
-import { applyMutation } from './mutation';
+import { applyAction, applyMutation, periodKey } from './mutation';
+import { withComputed } from '../shared/computed';
 import { getPlugin, getPluginsPayload, loadAll, validatePlugin } from './registry';
 import { withDerived } from './campus/index';
 import { broadcast } from './bus';
@@ -11,6 +12,43 @@ const STORE_FILE = path.resolve(process.cwd(), 'server/data/store.json');
 const GENERATED_DIR = path.resolve(process.cwd(), 'plugins/generated');
 
 let state: AppState | null = null;
+/**
+ * 周期重置、自动化的进度标记，跟 state 一起存盘但不下发给前端。
+ * 如 `water-tracker#0` → 上次重置所在的周期，`auto:todo#1` → 上次触发的日期。
+ */
+let marks: Record<string, string> = {};
+
+export function getMark(key: string): string | undefined {
+  return marks[key];
+}
+
+export function setMarks(patch: Record<string, string>): void {
+  let changed = false;
+  for (const [k, v] of Object.entries(patch)) {
+    if (marks[k] !== v) {
+      marks[k] = v;
+      changed = true;
+    }
+  }
+  if (changed) save();
+}
+
+/* ---------- 动作执行后的监听（自动化用） ---------- */
+
+export interface ActionRunEvent {
+  pluginId: string;
+  action: string;
+  params: Record<string, unknown>;
+  emits?: string;
+  /** 自动化连锁触发的层数，防止无限循环 */
+  depth: number;
+}
+
+const actionListeners: ((ev: ActionRunEvent) => void)[] = [];
+
+export function onActionRun(fn: (ev: ActionRunEvent) => void): void {
+  actionListeners.push(fn);
+}
 
 function isObject(value: unknown): value is Record<string, any> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -28,7 +66,7 @@ function timeText(date: Date): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
-function getNow(): Date {
+export function getNow(): Date {
   const demo = process.env.DEMO_NOW;
   if (demo) {
     const parsed = new Date(demo);
@@ -41,7 +79,7 @@ function save(): void {
   if (!state) return;
   try {
     fs.mkdirSync(path.dirname(STORE_FILE), { recursive: true });
-    fs.writeFileSync(STORE_FILE, JSON.stringify(state, null, 2), 'utf8');
+    fs.writeFileSync(STORE_FILE, JSON.stringify({ ...state, marks }, null, 2), 'utf8');
   } catch (error) {
     console.error('[保存状态失败]', error);
   }
@@ -127,6 +165,14 @@ function ensurePluginData(): void {
     if (!state.data[def.id]) {
       state.data[def.id] = deepClone(def.initialData) as Record<string, any>;
       changed = true;
+    } else if (def.type === 'plugin') {
+      // 插件升级后新增的字段：用初始值补上，已有数据不动
+      for (const [key, value] of Object.entries(def.initialData || {})) {
+        if (!(key in state.data[def.id])) {
+          state.data[def.id][key] = deepClone(value);
+          changed = true;
+        }
+      }
     }
   }
   if (changed) save();
@@ -138,6 +184,7 @@ function ensureInit(): AppState {
     const raw = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8'));
     if (isObject(raw) && isObject(raw.data) && isObject(raw.layout)) {
       state = normalizeLoaded(raw);
+      marks = isObject(raw.marks) ? raw.marks : isObject(raw.resetMarks) ? raw.resetMarks : {};
       ensurePluginData();
       return state;
     }
@@ -150,16 +197,100 @@ function ensureInit(): AppState {
   return state;
 }
 
-export function getState(): AppState {
+/** 插件依赖的数据（已合并派生字段），键为 dependsOn 里写的名字，如 { campus: {...} } */
+function depsOf(def: PluginDef, data: Record<string, any>, layout: AppState['layout'], now: Date): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const dep of def.dependsOn || []) {
+    const providerId = layout.bindings[dep] ?? dep;
+    const raw = data[providerId];
+    if (raw) out[dep] = withDerived(getPlugin(providerId), raw, now);
+  }
+  return out;
+}
+
+/**
+ * 表达式能读到的「别人的数据」：dependsOn 的 provider + reads 声明的插件。
+ * view 是 getState() 的 data（已含派生和计算字段）。
+ */
+export function extraOf(def: PluginDef, view: Record<string, any>, layout: AppState['layout']): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const dep of def.dependsOn || []) {
+    const providerId = layout.bindings[dep] ?? dep;
+    if (view[providerId]) out[dep] = view[providerId];
+  }
+  for (const [alias, id] of Object.entries(def.reads || {})) {
+    if (view[id]) out[alias] = view[id];
+  }
+  return out;
+}
+
+/**
+ * 周期重置：进入新的一天/周/月后第一次读写数据时执行一次。
+ * 第一次见到某条规则只记下当前周期，不重置（避免一装上插件数据就被清空）。
+ */
+function applyResets(): boolean {
   const base = ensureInit();
+  const now = getNow();
+  let data = base.data;
+  let changed = false;
+  for (const def of getPluginsPayload().plugins) {
+    (def.resets || []).forEach((reset, index) => {
+      const key = `${def.id}#${index}`;
+      const period = periodKey(reset.every, now);
+      const last = marks[key];
+      if (last === period) return;
+      marks[key] = period;
+      changed = true;
+      if (last === undefined || !data[def.id]) return;
+      try {
+        const next = applyMutation(data[def.id], reset.mutation, { period: last }, {
+          now,
+          extra: { ...depsOf(def, data, base.layout, now), period: last },
+        });
+        data = { ...data, [def.id]: next };
+      } catch (error) {
+        console.error(`[周期重置失败] ${def.id}`, error);
+      }
+    });
+  }
+  if (!changed) return false;
+  state = { ...base, version: data === base.data ? base.version : base.version + 1, data };
+  save();
+  return data !== base.data;
+}
+
+export function getState(): AppState {
+  ensureInit();
   ensurePluginData();
+  applyResets();
+  const base = state!;
   const now = getNow();
   const data: Record<string, any> = {};
   for (const [id, value] of Object.entries(base.data)) {
     data[id] = withDerived(getPlugin(id), value, now);
   }
+  // 第一遍：只看自己和 provider；第二遍：有 reads 的插件用别人算好的数据再算一次
+  const raw = { ...data };
+  for (const [id, value] of Object.entries(raw)) {
+    const def = getPlugin(id);
+    if (def?.computed) data[id] = withComputed(def, value, extraOf({ ...def, reads: undefined }, raw, base.layout), { now });
+  }
+  const firstPass = { ...data };
+  for (const [id, value] of Object.entries(raw)) {
+    const def = getPlugin(id);
+    if (def?.computed && def.reads) data[id] = withComputed(def, value, extraOf(def, firstPass, base.layout), { now });
+  }
   return { ...base, data };
 }
+
+/** 过了零点没人操作时也要重置：每分钟看一眼，变了就推给所有设备 */
+setInterval(() => {
+  try {
+    if (state && applyResets()) broadcast('state', getState());
+  } catch (error) {
+    console.error('[周期重置检查失败]', error);
+  }
+}, 60_000).unref?.();
 
 function resolveParams(action: ActionDef, input: Record<string, unknown>): Record<string, any> {
   const result: Record<string, any> = { ...(input || {}) };
@@ -183,9 +314,13 @@ export function runAction(
   pluginId: string,
   actionName: string,
   params: Record<string, unknown> = {},
-  source: Device = 'pc',
+  source: Device | 'system' = 'pc',
+  meta: { depth?: number; auto?: string } = {},
 ): AppState {
-  const base = ensureInit();
+  ensureInit();
+  applyResets();
+  const view = getState().data;
+  const base = state!;
   const def = getPlugin(pluginId);
   if (!def) throw new Error(`插件 ${pluginId} 不存在`);
   if (def.type !== 'plugin') throw new Error(`${def.name} 不提供动作`);
@@ -193,14 +328,18 @@ export function runAction(
   if (!action) throw new Error(`插件 ${def.name} 没有动作 ${actionName}`);
 
   const resolved = resolveParams(action, params || {});
-  const nextData = applyMutation(base.data[pluginId] || {}, action.mutation, resolved);
+  const now = getNow();
+  const nextData = applyAction(base.data[pluginId] || {}, action, resolved, {
+    now,
+    extra: extraOf(def, view, base.layout),
+  });
 
   const activities: ActivityItem[] = [{
     id: randomUUID(),
     time: timeText(new Date()),
     kind: 'action',
     source: source || 'pc',
-    text: `${def.name} · ${action.label}`,
+    text: meta.auto ? `⚙️ ${def.name} · ${action.label}（${meta.auto}）` : `${def.name} · ${action.label}`,
     pluginId,
   }];
 
@@ -241,7 +380,28 @@ export function runAction(
   for (const activity of activities) broadcast('toast', activity);
   const snapshot = getState();
   broadcast('state', snapshot);
-  return snapshot;
+
+  const ev: ActionRunEvent = { pluginId, action: actionName, params: resolved, emits: action.emits, depth: meta.depth ?? 0 };
+  for (const fn of actionListeners) {
+    try {
+      fn(ev);
+    } catch (error) {
+      console.error('[自动化执行失败]', error);
+    }
+  }
+  // 自动化可能又改了数据，返回最新的
+  return getState();
+}
+
+/** 追加活动（提醒等），推给所有设备 */
+export function pushActivities(items: Omit<ActivityItem, 'id' | 'time'>[]): void {
+  if (!items.length) return;
+  const base = ensureInit();
+  const activities = items.map((item) => ({ id: randomUUID(), time: timeText(new Date()), ...item }) as ActivityItem);
+  state = { ...base, version: base.version + 1, activity: [...base.activity, ...activities].slice(-30) };
+  save();
+  for (const activity of activities) broadcast('toast', activity);
+  broadcast('state', getState());
 }
 
 export function setLayout(
@@ -318,6 +478,7 @@ export function resetAll(): AppState {
     // 目录不存在时忽略
   }
   loadAll();
+  marks = {};
   state = buildInitialState(previous.version);
   ensurePluginData();
   save();

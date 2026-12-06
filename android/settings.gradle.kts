@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "CampusCopilotWear"
 include(":wear")
+
+include(":phone")

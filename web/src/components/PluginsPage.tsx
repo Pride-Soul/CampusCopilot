@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useBoard } from '../engine/board';
+import CampusDataImport from './CampusDataImport';
 
 export interface PluginsPageProps {
   /** 造插件卡（AI 生成），由 App 注入 D 的组件或兜底实现 */
@@ -12,6 +13,7 @@ export default function PluginsPage({ generator }: PluginsPageProps) {
   const presets = plugins?.presets ?? [];
   const installed = plugins?.plugins ?? [];
   const providers = plugins?.providers ?? [];
+  const schoolProviders = providers.filter((p) => p.provides === 'campus');
   const campusId = state?.layout.bindings.campus;
   const campus = campusId ? state?.data[campusId] : undefined;
   const school = providers.find((p) => p.id === campusId);
@@ -24,9 +26,9 @@ export default function PluginsPage({ generator }: PluginsPageProps) {
   const toggle = (id: string) =>
     run(() => setCards(cards.includes(id) ? cards.filter((c) => c !== id) : [...cards, id]));
   const cycleSchool = () => {
-    if (providers.length < 2) return;
-    const i = providers.findIndex((p) => p.id === campusId);
-    run(() => setSchool(providers[(i + 1) % providers.length].id));
+    if (schoolProviders.length < 2) return;
+    const i = schoolProviders.findIndex((p) => p.id === campusId);
+    run(() => setSchool(schoolProviders[(i + 1) % schoolProviders.length].id));
   };
 
   return (
@@ -70,7 +72,12 @@ export default function PluginsPage({ generator }: PluginsPageProps) {
             </span>
           ))}
         </div>
-        {providers.length > 1 ? (
+        {campusId === 'hzau-core' ? (
+          <CampusDataImport providerId={campusId} />
+        ) : (
+          <p className="m3-metric-sub">当前学校暂不支持导入真实数据。</p>
+        )}
+        {schoolProviders.length > 1 ? (
           <button type="button" className="m3-btn-tonal" onClick={cycleSchool}>
             更换学校
           </button>
