@@ -1,0 +1,22 @@
+{
+  "id": "campus-grades",
+  "version": "1.0.0",
+  "type": "plugin",
+  "name": "成绩绩点",
+  "description": "显示加权绩点与本学期成绩",
+  "icon": "emoji_events",
+  "themeColor": "tertiary",
+  "dependsOn": ["campus"],
+  "initialData": {},
+  "views": {
+    "card": {
+      "size": "2x2",
+      "blocks": [
+        { "type": "metric", "label": "加权绩点", "value": "{{campus.gpa}}", "sub": "已修 {{campus.totalCredits}} 学分" },
+        { "type": "chart", "source": "campus.scores", "xField": "name", "yField": "value", "chartType": "bar" },
+        { "type": "list", "source": "campus.scores", "titleField": "name", "subField": "category", "badgeField": "value", "limit": 4 }
+      ]
+    },
+    "wear": { "summary": "GPA {{campus.gpa}}" }
+  }
+}
