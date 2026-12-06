@@ -5,7 +5,7 @@
  * - 只接受 version 不小于当前值的状态，避免重置/重启后把新状态当过期数据丢掉。
  */
 import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { ActivityItem, AppState, ChatResponse, GenerateResponse, PluginsPayload, Presence } from '../../../shared/types';
+import type { ActivityItem, AiCallResult, AppState, ChatResponse, GenerateResponse, PluginsPayload, Presence } from '../../../shared/types';
 
 const view = new URLSearchParams(window.location.search).get('view');
 const coarse = window.matchMedia('(pointer: coarse)').matches;
@@ -183,6 +183,108 @@ export const resetDemo = () => post<StateReply>('/api/reset', { source: DEVICE }
 
 export const aiChat = (message: string, history: { role: string; content: string }[]) =>
   postSoft<ChatResponse>('/api/ai/chat', { message, history, source: DEVICE });
+
+export interface ChatStreamHandlers {
+  onDelta?(text: string): void;
+  onStatus?(text: string): void;
+  onCall?(call: AiCallResult): void;
+}
+
+/** 解析 text/event-stream 响应体，逐条事件回调 */
+async function readSSE(r: Response, onEvent: (event: string, data: any) => void): Promise<void> {
+  if (!r.body) return;
+  const reader = r.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const dispatch = (frame: string) => {
+    let event = 'message';
+    let data = '';
+    for (const line of frame.split('\n')) {
+      if (line.startsWith('event:')) event = line.slice(6).trim();
+      else if (line.startsWith('data:')) data += line.slice(5).trim();
+    }
+    if (!data) return;
+    try {
+      onEvent(event, JSON.parse(data));
+    } catch {
+      /* 单条坏事件不影响后续 */
+    }
+  };
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let idx = buffer.indexOf('\n\n');
+    while (idx >= 0) {
+      dispatch(buffer.slice(0, idx));
+      buffer = buffer.slice(idx + 2);
+      idx = buffer.indexOf('\n\n');
+    }
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) dispatch(buffer);
+}
+
+/** 流式对话：后端用 SSE 推送 delta / status / call / done，这里解析后回调，最终返回完整 ChatResponse */
+export async function aiChatStream(
+  message: string,
+  history: { role: string; content: string }[],
+  handlers: ChatStreamHandlers = {},
+): Promise<ChatResponse> {
+  const r = await fetch('/api/ai/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, history, source: DEVICE, stream: true }),
+  });
+  if (!r.ok) {
+    const j = (await r.json().catch(() => null)) as { error?: string } | null;
+    return { ok: false, reply: '', calls: [], error: j?.error ?? `请求失败：${r.status}` };
+  }
+
+  const result: { final: ChatResponse | null; error: string } = { final: null, error: '' };
+  await readSSE(r, (event, j) => {
+    if (event === 'delta') handlers.onDelta?.(String(j.text || ''));
+    else if (event === 'status') handlers.onStatus?.(String(j.text || ''));
+    else if (event === 'call') handlers.onCall?.(j.call as AiCallResult);
+    else if (event === 'done') result.final = j.response as ChatResponse;
+    else if (event === 'error') result.error = String(j.error || '请求失败');
+  });
+
+  return result.final ?? { ok: false, reply: '', calls: [], error: result.error || '流式响应异常结束' };
+}
+
+export interface GenerateStreamHandlers {
+  onStatus?(text: string): void;
+  onProgress?(chars: number): void;
+}
+
+/** 流式生成插件：SSE 推送 status / progress / done / error，最终返回 GenerateResponse */
+export async function aiGenerateStream(
+  prompt: string,
+  handlers: GenerateStreamHandlers = {},
+): Promise<GenerateResponse> {
+  const r = await fetch('/api/ai/generate-plugin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt, source: DEVICE, stream: true }),
+  });
+  if (!r.ok) {
+    const j = (await r.json().catch(() => null)) as { error?: string } | null;
+    return { ok: false, error: j?.error ?? `请求失败：${r.status}`, attempts: 0 };
+  }
+
+  const result: { final: GenerateResponse | null; error: string } = { final: null, error: '' };
+  await readSSE(r, (event, j) => {
+    if (event === 'status') handlers.onStatus?.(String(j.text || ''));
+    else if (event === 'progress') handlers.onProgress?.(Number(j.chars) || 0);
+    else if (event === 'done') result.final = j.response as GenerateResponse;
+    else if (event === 'error') result.error = String(j.error || '生成失败');
+  });
+
+  return result.final ?? { ok: false, error: result.error || '流式响应异常结束', attempts: 0 };
+}
 
 export const aiGenerate = (prompt: string) =>
   postSoft<GenerateResponse>('/api/ai/generate-plugin', { prompt, source: DEVICE });

@@ -19,43 +19,49 @@ const SUGGESTIONS = ['我明天几点上课？', '记一笔食堂午饭 15 元',
 const STEPS = ['正在理解需求…', '正在编写插件 JSON…', '正在校验并试运行…'];
 
 export function CopilotFallback({ layout, initialText }: { layout: 'side' | 'page'; initialText?: string }) {
-  const { aiChat } = useBoard();
+  const { aiChatStream } = useBoard();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState(initialText ?? '');
   const [busy, setBusy] = useState(false);
-  const [held, setHeld] = useState<Msg | null>(null);
+  const [liveText, setLiveText] = useState('');
+  const [liveCalls, setLiveCalls] = useState<AiCallResult[]>([]);
+  const [status, setStatus] = useState('');
   const autoSent = useRef(false);
-  const flushTimer = useRef(0);
-
-  // 标志播完最后一段（箭头长满）后再把回复放进对话
-  const flush = () => {
-    window.clearTimeout(flushTimer.current);
-    if (!held) return;
-    setMsgs((prev) => [...prev, held]);
-    setHeld(null);
-  };
-
-  // 兜底：万一标志没回调，也不能把回复卡住
-  useEffect(() => {
-    if (!held) return;
-    flushTimer.current = window.setTimeout(flush, 2800);
-    return () => window.clearTimeout(flushTimer.current);
-  }, [held]);
 
   const send = async (raw: string) => {
     const message = raw.trim();
     if (!message || busy) return;
     setBusy(true);
     setText('');
+    setLiveText('');
+    setLiveCalls([]);
+    setStatus('正在理解需求…');
     const history = msgs.map((m) => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.text }));
     setMsgs((prev) => [...prev, { role: 'user', text: message }]);
     try {
-      const res = await aiChat(message, history);
-      setHeld({ role: 'ai', text: res.ok ? res.reply || '已执行' : res.error ?? '请求失败', calls: res.ok ? res.calls : undefined });
+      const res = await aiChatStream(message, history, {
+        onDelta: (t) => setLiveText((prev) => prev + t),
+        onStatus: (s) => setStatus(s),
+        onCall: (call) => setLiveCalls((prev) => [...prev, call]),
+      });
+      setMsgs((prev) => [
+        ...prev,
+        {
+          role: 'ai',
+          text: res.ok
+            ? res.reply || (res.calls?.length ? '已完成。' : '没有收到回复，请再试一次。')
+            : res.error ?? '请求失败',
+          calls: res.ok ? res.calls : undefined,
+        },
+      ]);
     } catch (e) {
-      setHeld({ role: 'ai', text: e instanceof Error ? e.message : '请求失败' });
+      setMsgs((prev) => [...prev, { role: 'ai', text: e instanceof Error ? e.message : '请求失败' }]);
+    } finally {
+      setBusy(false);
+      setLiveText('');
+      setLiveCalls([]);
+      setStatus('');
     }
-    setBusy(false);
   };
 
   // 从「问问 Copilot」跳过来时自动发一次
@@ -68,9 +74,9 @@ export function CopilotFallback({ layout, initialText }: { layout: 'side' | 'pag
   return (
     <div className={layout === 'page' ? 'm3-copilot is-page' : 'm3-copilot'}>
       <header className="m3-copilot-head">
-        <ThinkingMark state={busy ? 'thinking' : 'done'} size={layout === 'page' ? 64 : 44} tile onDone={flush} />
+        <ThinkingMark state={busy ? 'thinking' : 'done'} size={layout === 'page' ? 64 : 44} tile />
         <div className="m3-copilot-title">Copilot</div>
-        {busy ? <div className="m3-copilot-status">正在思考 ···</div> : null}
+        {busy ? <div className="m3-copilot-status">{status || '正在思考 ···'}</div> : null}
       </header>
 
       <div className="m3-chat">
@@ -91,7 +97,19 @@ export function CopilotFallback({ layout, initialText }: { layout: 'side' | 'pag
         ) : (
           <div className="m3-chat-empty">问我课表、记账或待办，我会直接帮你操作。</div>
         )}
-        {busy ? <div className="m3-bubble-ai is-thinking">··· 正在思考</div> : null}
+        {busy ? (
+          <div className="m3-bubble-ai is-thinking">
+            {liveText || status || '··· 正在思考'}
+            {liveCalls.map((c, j) => (
+              <span key={j} className={c.ok ? 'm3-call-chip' : 'm3-call-chip is-error'}>
+                <span className="material-symbols-rounded" aria-hidden="true">
+                  {c.ok ? 'check' : 'close'}
+                </span>
+                {c.label ?? `${c.plugin} · ${c.action}`}
+              </span>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       <div className="m3-suggest">
@@ -148,10 +166,11 @@ export function AskBarFallback({ onSubmit }: { onSubmit(text: string): void }) {
 }
 
 export function PluginGeneratorFallback({ onCreated }: { onCreated(pluginId: string): void }) {
-  const { aiGenerate } = useBoard();
+  const { aiGenerateStream } = useBoard();
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(0);
+  const [status, setStatus] = useState('');
   const [msg, setMsg] = useState('');
 
   useEffect(() => {
@@ -164,8 +183,12 @@ export function PluginGeneratorFallback({ onCreated }: { onCreated(pluginId: str
     if (!prompt.trim() || busy) return;
     setBusy(true);
     setMsg('');
+    setStatus('正在理解需求…');
     try {
-      const res = await aiGenerate(prompt.trim());
+      const res = await aiGenerateStream(prompt.trim(), {
+        onStatus: (s) => setStatus(s),
+        onProgress: (chars) => setStatus(`正在生成插件 JSON…（已接收 ${chars} 字）`),
+      });
       if (res.ok) {
         setMsg(`已生成「${res.plugin.name}」，共尝试 ${res.attempts} 次`);
         setPrompt('');
@@ -177,6 +200,7 @@ export function PluginGeneratorFallback({ onCreated }: { onCreated(pluginId: str
     } catch (e) {
       setMsg(e instanceof Error ? e.message : '生成失败');
     }
+    setStatus('');
     setBusy(false);
   };
 
@@ -193,7 +217,7 @@ export function PluginGeneratorFallback({ onCreated }: { onCreated(pluginId: str
         aria-label="插件需求"
       />
       <button type="button" className="m3-btn-filled" onClick={() => void generate()} disabled={busy}>
-        {busy ? STEPS[step] : '生成'}
+        {busy ? status || STEPS[step] : '生成'}
       </button>
       {msg ? <p className="m3-metric-sub">{msg}</p> : null}
     </section>

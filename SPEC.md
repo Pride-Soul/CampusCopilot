@@ -598,8 +598,8 @@ export type GenerateResponse =
 | POST | `/api/voice/asr` | `{ audio: base64, format: "wav" }` | `{ ok: true, text }`；后端转发到 `VOICE_ASR_URL`（请求体 `{audio, format}` → `{text}`），20 秒超时，音频上限 4MB |
 | POST | `/api/reset` | — | `{ ok: true, state }`。删除 `plugins/generated/*.json`，重载插件，按 `initialData` 重建全部数据，布局回到 `DEFAULT_PRESET` |
 | GET | `/api/lan` | — | `{ urls: ["http://192.168.x.x:5173", ...] }`，列出所有非内部 IPv4 |
-| POST | `/api/ai/chat` | `{ message, history?: {role,content}[], source? }` | `ChatResponse`（第 10 节） |
-| POST | `/api/ai/generate-plugin` | `{ prompt, source? }` | `GenerateResponse`（第 10 节） |
+| POST | `/api/ai/chat` | `{ message, history?: {role,content}[], source?, stream? }` | `ChatResponse`（第 10 节）；`stream: true` 时改为 SSE（10.3.1） |
+| POST | `/api/ai/generate-plugin` | `{ prompt, source?, stream? }` | `GenerateResponse`（第 10 节）；`stream: true` 时改为 SSE（10.4） |
 | GET | `/api/ai/status` | — | `{ ok: true, configured: boolean, model: string }`（只返回模型名，**绝不返回 API Key**；D 实现，P1） |
 
 ### 9.2 SSE：`GET /api/events?device=pc|mobile|watch`
@@ -696,6 +696,12 @@ export async function callLLM(
   messages: { role: 'system' | 'user' | 'assistant'; content: string }[],
   opts?: { json?: boolean; temperature?: number; maxTokens?: number; timeoutMs?: number }
 ): Promise<string>;
+
+// 流式版本：按增量片段产出文本，JSON 模式降级逻辑与 callLLM 一致
+export async function* callLLMStream(
+  messages: { role: 'system' | 'user' | 'assistant'; content: string }[],
+  opts?: { json?: boolean; temperature?: number; maxTokens?: number; timeoutMs?: number }
+): AsyncGenerator<string>;
 ```
 
 - 使用 `openai` SDK：`new OpenAI({ baseURL: AI_BASE_URL, apiKey: AI_API_KEY, timeout, maxRetries: 1 })`，模型 `AI_MODEL`。
@@ -726,11 +732,26 @@ export function extractJson(text: string): any;   // 失败抛出 Error
 4. 校验每个调用的插件和动作存在，最多执行 5 个，依次 `runAction(plugin, action, params, 'ai')`，收集 `AiCallResult`（`label` = `插件名 · 动作label`）。
 5. 模型输出无法解析为 JSON 时，把原文（截断 300 字）作为 `reply`，`calls` 为空。超时或出错返回 `{ ok: false, reply: '', calls: [], error }`。
 
+#### 10.3.1 流式返回（可选）
+
+请求体带 `stream: true` 时，响应改为 `text/event-stream; charset=utf-8`，逐条发送 `event: <name>\ndata: <JSON>\n\n`。不带 `stream` 时仍返回上面的完整 `ChatResponse`。
+
+| event | data | 说明 |
+| :--- | :--- | :--- |
+| `delta` | `{ "text": "新增的回复文字" }` | 从 JSON 的 `reply` 字段增量解析，只推文字，不推原始 JSON 片段 |
+| `status` | `{ "text": "正在执行动作…" }` | 阶段提示 |
+| `call` | `{ "call": AiCallResult }` | 每执行完一个动作立即推送 |
+| `done` | `{ "response": ChatResponse }` | 最终完整结果，字段与普通返回一致 |
+| `error` | `{ "error": "中文说明" }` | 模型调用失败 |
+
+注意：SSE 断开检测必须监听 `res.on('close')`，不能监听 `req.on('close')`——POST 请求体读完后 `req` 会触发 `close`，会被误判为客户端断开。
+
 ### 10.4 一句话生成插件 `POST /api/ai/generate-plugin`
 
 1. 系统提示词 = `prompts/generate.md`（包含第 5 节规范要点、第 6.2 和 6.3 节两个完整示例、图标白名单、输出规则）。用户消息 = `用户需求：<prompt>`。
-2. 最多尝试 2 次：`callLLM(json, temperature 0.4, maxTokens 2500, timeout 60000)` → `extractJson` → `normalize` → `validatePlugin`。
+2. 最多尝试 2 次：`callLLMStream(json, temperature 0.4, maxTokens 2500, timeout 60000)` → `extractJson` → `normalize` → `validatePlugin`（非流式调用时由 `generatePlugin` 汇总流式结果返回）。
    - 校验失败时，把模型上次输出作为 assistant 消息，再追加 user 消息：「上次输出有以下问题：<错误列表>。请只输出修正后的完整 JSON。」
+   - 请求体带 `stream: true` 时按阶段返回 SSE：`status`（阶段提示）、`progress`（`{chars}` 已接收字符数）、`done`（`{response: GenerateResponse}`）、`error`（`{error}`）；不带时返回完整 `GenerateResponse`。
 3. `normalize`：`type: 'plugin'`、`version: '1.0.0'`、`author: 'ai'`、`dependsOn: []`，删除 `provides` / `adapter`（AI 只能生成普通插件）；id 转小写短横线（为空时用 `ai-plugin`）；`icon` 不在白名单则改为 `widgets`；`themeColor` 改为 `tertiary`；`size` 非法时改为 `2x1`；缺 `views.wear` 时用 `{ summary: name }`。
 4. 成功：`installGeneratedPlugin(def)`，返回 `{ ok: true, plugin, attempts, ms }`。
 5. 失败：返回 `{ ok: false, error: 'AI 生成的插件未通过安全校验', details: 错误列表, attempts }`。**不得**把现有模板冒充为 AI 生成结果；前端如实提示并可推荐现有插件。
