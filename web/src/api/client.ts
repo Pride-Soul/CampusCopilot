@@ -1,0 +1,184 @@
+/**
+ * 前端与后端的唯一通道（SPEC 11.1、11.2）。
+ * - 请求只写相对路径 /api/...，自动带 source: DEVICE。
+ * - 实时数据走 SSE：具名 ping 心跳 + 25 秒看门狗重连 + 断线 2 秒轮询兜底。
+ * - 只接受 version 不小于当前值的状态，避免重置/重启后把新状态当过期数据丢掉。
+ */
+import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ActivityItem, AppState, ChatResponse, GenerateResponse, PluginsPayload, Presence } from '../../../shared/types';
+
+const view = new URLSearchParams(window.location.search).get('view');
+
+export const DEVICE: 'pc' | 'mobile' | 'watch' =
+  view === 'watch' ? 'watch' : view === 'mobile' || window.innerWidth < 768 ? 'mobile' : 'pc';
+
+async function getJson<T>(url: string): Promise<T> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`请求失败：${url}`);
+  return (await r.json()) as T;
+}
+
+/** 失败时抛出中文 Error */
+async function post<T>(url: string, body: unknown): Promise<T> {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const j = await r.json().catch(() => ({ ok: false, error: '服务器返回了非 JSON 内容' }));
+  if (!r.ok || (j as { ok?: boolean }).ok === false) {
+    throw new Error((j as { error?: string }).error ?? `请求失败：${url}`);
+  }
+  return j as T;
+}
+
+/** AI 接口的 { ok: false, error } 是正常返回，交给调用方展示，不抛错 */
+async function postSoft<T>(url: string, body: unknown): Promise<T> {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return (await r.json().catch(() => ({ ok: false, error: '服务器返回了非 JSON 内容' }))) as T;
+}
+
+export interface LiveValue {
+  plugins: PluginsPayload | null;
+  state: AppState | null;
+  presence: Presence;
+  connected: boolean;
+  toasts: ActivityItem[];
+  dismissToast(id: string): void;
+}
+
+const LiveContext = createContext<LiveValue | null>(null);
+const EMPTY_PRESENCE: Presence = { total: 0, pc: 0, mobile: 0, watch: 0 };
+
+export function LiveProvider({ children }: { children: ReactNode }) {
+  const [plugins, setPlugins] = useState<PluginsPayload | null>(null);
+  const [state, setState] = useState<AppState | null>(null);
+  const [presence, setPresence] = useState<Presence>(EMPTY_PRESENCE);
+  const [connected, setConnected] = useState(false);
+  const [toasts, setToasts] = useState<ActivityItem[]>([]);
+  const versionRef = useRef(0);
+  const lastRef = useRef(Date.now());
+  const connectedRef = useRef(false);
+
+  const applyState = (s: AppState) => {
+    if (s.version < versionRef.current) return;
+    versionRef.current = s.version;
+    setState(s);
+  };
+  const pushToast = (t: ActivityItem) => {
+    setToasts((prev) => [...prev.slice(-2), t]);
+    window.setTimeout(() => setToasts((prev) => prev.filter((x) => x.id !== t.id)), 4000);
+  };
+  const dismissToast = (id: string) => setToasts((prev) => prev.filter((x) => x.id !== id));
+
+  useEffect(() => {
+    let es: EventSource | null = null;
+    let closed = false;
+
+    const load = () =>
+      Promise.all([getJson<PluginsPayload>('/api/plugins'), getJson<AppState>('/api/state')])
+        .then(([p, s]) => {
+          setPlugins(p);
+          applyState(s);
+        })
+        .catch(() => {
+          /* 后端未就绪：保持空，交给上层决定是否用预览数据 */
+        });
+
+    const connect = () => {
+      if (closed) return;
+      es?.close();
+      const source = new EventSource(`/api/events?device=${DEVICE}`);
+      es = source;
+      source.onopen = () => {
+        connectedRef.current = true;
+        setConnected(true);
+        lastRef.current = Date.now();
+      };
+      source.onerror = () => {
+        connectedRef.current = false;
+        setConnected(false);
+      };
+      const on = (name: string, fn: (data: unknown) => void) =>
+        source.addEventListener(name, (e) => {
+          lastRef.current = Date.now();
+          try {
+            fn(JSON.parse((e as MessageEvent).data));
+          } catch {
+            /* 单条消息解析失败不影响连接 */
+          }
+        });
+      on('state', (d) => applyState(d as AppState));
+      on('plugins', (d) => setPlugins(d as PluginsPayload));
+      on('presence', (d) => setPresence(d as Presence));
+      on('toast', (d) => pushToast(d as ActivityItem));
+      on('ping', () => {});
+    };
+
+    load();
+    connect();
+    const watchdog = window.setInterval(() => {
+      if (Date.now() - lastRef.current > 25000) {
+        connectedRef.current = false;
+        setConnected(false);
+        connect();
+      }
+    }, 5000);
+    const poll = window.setInterval(() => {
+      if (!connectedRef.current || Date.now() - lastRef.current > 15000) {
+        getJson<AppState>('/api/state').then(applyState).catch(() => {});
+      }
+    }, 2000);
+
+    return () => {
+      closed = true;
+      es?.close();
+      window.clearInterval(watchdog);
+      window.clearInterval(poll);
+    };
+  }, []);
+
+  // 文件名按 SPEC 固定为 client.ts（不能写 JSX），这里用 createElement
+  return createElement(
+    LiveContext.Provider,
+    { value: { plugins, state, presence, connected, toasts, dismissToast } },
+    children,
+  );
+}
+
+export function useLive(): LiveValue {
+  const v = useContext(LiveContext);
+  if (!v) throw new Error('useLive 必须在 LiveProvider 内使用');
+  return v;
+}
+
+type StateReply = { ok: true; state: AppState };
+
+export const runAction = (pluginId: string, action: string, params: Record<string, unknown> = {}) =>
+  post<StateReply>(`/api/plugins/${pluginId}/actions/${action}`, { params, source: DEVICE }).then((r) => r.state);
+
+export const setPreset = (presetId: string) =>
+  post<StateReply>('/api/layout', { presetId, source: DEVICE }).then((r) => r.state);
+
+export const setCards = (cards: string[]) =>
+  post<StateReply>('/api/layout', { cards, source: DEVICE }).then((r) => r.state);
+
+export const setSchool = (providerId: string) =>
+  post<StateReply>('/api/layout', { bindings: { campus: providerId }, source: DEVICE }).then((r) => r.state);
+
+export const transcribe = (audio: string) =>
+  post<{ ok: true; text: string }>('/api/voice/asr', { audio, format: 'wav' }).then((r) => r.text);
+
+export const resetDemo = () => post<StateReply>('/api/reset', { source: DEVICE }).then((r) => r.state);
+
+export const aiChat = (message: string, history: { role: string; content: string }[]) =>
+  postSoft<ChatResponse>('/api/ai/chat', { message, history, source: DEVICE });
+
+export const aiGenerate = (prompt: string) =>
+  postSoft<GenerateResponse>('/api/ai/generate-plugin', { prompt, source: DEVICE });
+
+export const getLanUrls = () => getJson<{ urls: string[] }>('/api/lan').then((j) => j.urls);

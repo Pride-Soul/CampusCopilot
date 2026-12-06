@@ -1,0 +1,7 @@
+{
+  "id": "minimal-life",
+  "name": "极简生活",
+  "description": "只保留饮水、待办与记账",
+  "icon": "spa",
+  "plugins": ["water-tracker", "todo", "expense"]
+}

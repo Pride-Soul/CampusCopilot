@@ -1,0 +1,31 @@
+{
+  "id": "expense", "version": "1.0.0", "type": "plugin",
+  "name": "校园记账", "description": "记录校园日常支出，追踪本月预算",
+  "icon": "account_balance_wallet", "themeColor": "secondary", "dependsOn": [],
+  "initialData": { "monthTotal": 286.5, "budget": 1500, "records": [
+    { "id": "r1", "amount": 12, "category": "食堂", "note": "早餐 + 豆浆", "date": "2026-12-04", "time": "07:40" },
+    { "id": "r2", "amount": 18.5, "category": "食堂", "note": "午饭", "date": "2026-12-04", "time": "12:05" },
+    { "id": "r3", "amount": 36, "category": "超市", "note": "洗衣液", "date": "2026-12-04", "time": "19:20" },
+    { "id": "r4", "amount": 200, "category": "学习", "note": "教材", "date": "2026-12-03", "time": "15:00" },
+    { "id": "r5", "amount": 20, "category": "交通", "note": "校车 + 地铁", "date": "2026-12-02", "time": "09:00" }
+  ] },
+  "actions": [
+    { "name": "addExpense", "label": "记一笔", "description": "记一笔支出，amount 为金额（元），category 为 食堂/超市/交通/学习/娱乐 之一，note 为备注",
+      "params": { "amount": { "type": "number", "default": 15, "label": "金额" }, "category": { "type": "string", "default": "食堂", "label": "分类" }, "note": { "type": "string", "default": "", "label": "备注" } },
+      "mutation": { "increment": { "monthTotal": "$params.amount" },
+        "append": { "records": { "amount": "$params.amount", "category": "$params.category", "note": "$params.note", "date": "$today", "time": "$now" } } } }
+  ],
+  "views": {
+    "card": { "size": "2x2", "blocks": [
+      { "type": "metric", "label": "本月支出", "value": "¥{{monthTotal}}", "sub": "预算 ¥{{budget}}" },
+      { "type": "progress", "current": "{{monthTotal}}", "max": "{{budget}}" },
+      { "type": "form", "action": "addExpense", "submitLabel": "记一笔", "fields": [
+        { "name": "amount", "label": "金额", "inputType": "number", "placeholder": "15" },
+        { "name": "category", "label": "分类", "inputType": "select", "options": ["食堂", "超市", "交通", "学习", "娱乐"] },
+        { "name": "note", "label": "备注", "inputType": "text", "placeholder": "午饭" } ] },
+      { "type": "list", "source": "records", "titleField": "note", "subField": "category", "badgeField": "amount", "reverse": true, "limit": 3 }
+    ] },
+    "mobile": { "quickAction": "addExpense" },
+    "wear": { "summary": "本月 ¥{{monthTotal}}", "primaryAction": "addExpense" }
+  }
+}
