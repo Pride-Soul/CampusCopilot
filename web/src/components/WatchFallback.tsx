@@ -161,10 +161,27 @@ export default function WatchFallback({ mode = 'full' }: WatchFallbackProps) {
   const [page, setPage] = useState(0);
   const [time, setTime] = useState(clock);
   const [diameter, setDiameter] = useState(416);
+  const [draft, setDraft] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
   const pagerRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef(0);
   const lastToast = useRef<string | null>(null);
+
+  // 手表端笔记：只支持打字。动作和数组字段都由插件声明（views.wear.composeAction）
+  const composer = plugins?.plugins.find((p) => p.views?.wear?.composeAction);
+  const composeAction = composer?.views?.wear?.composeAction;
+  const composeDef = composer?.actions?.find((a) => a.name === composeAction);
+  const composeField = composeDef ? Object.keys(composeDef.mutation.append ?? {})[0] : '';
+  const composeRaw = composer && composeField ? state?.data[composer.id]?.[composeField] : undefined;
+  const composeItems = Array.isArray(composeRaw) ? (composeRaw as Record<string, unknown>[]) : [];
+  const pageNames = mode === 'full' && composeField ? [...PAGES, '笔记'] : PAGES;
+
+  const saveDraft = () => {
+    const text = draft.trim();
+    if (!text || !composer || !composeAction) return;
+    setDraft('');
+    void runAction(composer.id, composeAction, { text }).catch(() => {});
+  };
 
   useEffect(() => {
     const t = window.setInterval(() => setTime(clock()), 15000);
@@ -198,11 +215,11 @@ export default function WatchFallback({ mode = 'full' }: WatchFallbackProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      goto(Math.min(PAGES.length - 1, Math.max(0, pageRef.current + (e.key === 'ArrowRight' ? 1 : -1))));
+      goto(Math.min(pageNames.length - 1, Math.max(0, pageRef.current + (e.key === 'ArrowRight' ? 1 : -1))));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [pageNames.length]);
 
   const campusId = state?.layout.bindings.campus;
   const campus = campusId ? state?.data[campusId] : undefined;
@@ -312,12 +329,42 @@ export default function WatchFallback({ mode = 'full' }: WatchFallbackProps) {
             ) : null}
           </div>
         </section>
+
+        {pageNames.length > PAGES.length ? (
+          <section className="m3-watch-screen" aria-label="笔记">
+            <div className="m3-watch-compose">
+              <div className="m3-w-title-s">随手笔记</div>
+              <input
+                className="m3-watch-input"
+                value={draft}
+                maxLength={60}
+                placeholder="打字记一条"
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  saveDraft();
+                }}
+              />
+              <button type="button" className="m3-watch-save" disabled={!draft.trim()} onClick={saveDraft}>
+                保存
+              </button>
+              <div className="m3-watch-recent">
+                {composeItems.slice(-2).reverse().map((item, i) => (
+                  <div key={String(item.id ?? i)} className="m3-watch-recent-item">
+                    {String(item.text ?? '')}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        ) : null}
       </div>
 
       {/* EdgeButton 占用底边时隐藏页指示器 */}
       {page === 1 ? null : (
         <div className="m3-watch-pages">
-          {PAGES.map((name, i) => (
+          {pageNames.map((name, i) => (
             <button
               key={name}
               type="button"

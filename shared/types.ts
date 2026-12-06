@@ -76,7 +76,9 @@ export type Block =
                 options?: string[]; placeholder?: string }[] }
   | { type: 'chart'; source: string; xField: string; yField: string; chartType?: 'bar' | 'line'; limit?: number }
   | { type: 'action_button'; action: string; label: string; params?: Record<string, unknown>;
-      variant?: 'filled' | 'tonal' };
+      variant?: 'filled' | 'tonal' }
+  | { type: 'sketch'; action: string; pagesField?: string; currentField?: string;
+      imageField?: string; strokesField?: string };
 
 export interface PluginDef {
   id: string;                    // 小写短横线，如 water-tracker
@@ -104,7 +106,7 @@ export interface PluginDef {
   views?: {
     card?: { size?: '1x1' | '2x1' | '2x2'; blocks: Block[] };
     mobile?: { quickAction?: string };
-    wear?: { summary: string; primaryAction?: string };
+    wear?: { summary: string; primaryAction?: string; composeAction?: string };
   };
 }
 

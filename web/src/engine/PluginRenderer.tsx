@@ -15,6 +15,7 @@ import List from './blocks/List';
 import Form from './blocks/Form';
 import Chart from './blocks/Chart';
 import ActionButton from './blocks/ActionButton';
+import Sketch from './blocks/Sketch';
 
 const BLOCKS: Record<string, ComponentType<BlockProps>> = {
   metric: Metric,
@@ -24,6 +25,7 @@ const BLOCKS: Record<string, ComponentType<BlockProps>> = {
   form: Form,
   chart: Chart,
   action_button: ActionButton,
+  sketch: Sketch,
 };
 
 export interface PluginRendererProps {
