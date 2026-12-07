@@ -2,7 +2,7 @@
  * 预览数据源：后端未就绪时，用 fixtures 在浏览器里跑通同一套界面。
  * 动作执行用 shared/mutation.ts，和服务端同一份实现；仅用于预览，不替代服务端。
  */
-import type { ActivityItem, AppState, Device, PluginsPayload, Presence } from '../../../shared/types';
+import type { ActivityItem, AppState, Device, PluginDef, PluginsPayload, Presence } from '../../../shared/types';
 import { extraOf, viewState } from '../../../shared/viewState';
 import { sameValue, type PhoneSyncRequest, type PhoneSyncResult, type SyncBaseline } from '../../../shared/phoneSync';
 import { FIXTURE_PLUGINS, FIXTURE_PRESETS, FIXTURE_PROVIDERS, buildFixtureState } from './fixtures';
@@ -27,7 +27,8 @@ export interface PreviewStore {
   subscribe(fn: () => void): () => void;
   getSnapshot(): PreviewSnapshot;
   dismissToast(id: string): void;
-  runAction(pluginId: string, action: string, params?: Record<string, unknown>): void;
+  /** source：谁触发的（手表经手机操作时传 'watch'） */
+  runAction(pluginId: string, action: string, params?: Record<string, unknown>, source?: Device): void;
   setPreset(id: string): void;
   setCards(cards: string[]): void;
   setSchool(providerId: string): void;
@@ -35,6 +36,9 @@ export interface PreviewStore {
   importProviderData(id: string, data: Record<string, unknown>): void;
   refresh(): void;
   syncRequest(server: string): PhoneSyncRequest;
+  /** 仅手机本地：安装 AI 造好的插件并放上看板，返回实际 id（重名时加后缀） */
+  installPlugin(def: PluginDef): PluginDef;
+  deletePlugin(id: string): void;
   applySync(server: string, request: PhoneSyncRequest, response: PhoneSyncResult): void;
 }
 
@@ -43,6 +47,8 @@ const KEY = 'lifeos.preview.state';
 interface LocalBoardOptions {
   plugins: PluginsPayload;
   initialState(): AppState;
+  /** 保存插件列表（本地造的插件要在重启后还在） */
+  savePlugins?(defs: PluginDef[]): void;
 }
 
 interface LocalRecord {
@@ -65,7 +71,7 @@ function loadState(key: string): Partial<LocalRecord> {
 }
 
 export function createPreviewStore(device: Device, local?: LocalBoardOptions): PreviewStore {
-  const plugins = local?.plugins ??
+  let plugins = local?.plugins ??
     { plugins: FIXTURE_PLUGINS, providers: FIXTURE_PROVIDERS, presets: FIXTURE_PRESETS, errors: [] };
   const getDef = (id: string) => [...plugins.plugins, ...plugins.providers].find(def => def.id === id);
   const presence: Presence = { total: 1, pc: device === 'pc' ? 1 : 0, mobile: device === 'mobile' ? 1 : 0, watch: device === 'watch' ? 1 : 0 };
@@ -145,7 +151,7 @@ export function createPreviewStore(device: Device, local?: LocalBoardOptions): P
       toasts = toasts.filter((t) => t.id !== id);
       commit();
     },
-    runAction(pluginId, action, params = {}) {
+    runAction(pluginId, action, params = {}, source = device) {
       const p = plugins.plugins.find((x) => x.id === pluginId);
       const def = p?.actions?.find((a) => a.name === action);
       if (!p || !def) throw new Error(`插件 ${pluginId} 没有动作 ${action}`);
@@ -156,7 +162,7 @@ export function createPreviewStore(device: Device, local?: LocalBoardOptions): P
       }
       const extra = local ? extraOf(p, displayState().data, state.layout) : undefined;
       bump({ data: { ...state.data, [pluginId]: applyAction(state.data[pluginId] ?? {}, def, args, { extra }) } });
-      push({ kind: 'action', source: device, text: `${p.name} · ${def.label}`, pluginId });
+      push({ kind: 'action', source, text: `${p.name} · ${def.label}`, pluginId });
       if (def.emits) {
         for (const sub of plugins.plugins) {
           for (const s of sub.subscriptions ?? []) {
@@ -237,6 +243,34 @@ export function createPreviewStore(device: Device, local?: LocalBoardOptions): P
         snapshot = { ...snapshot, state: displayState() };
         subs.forEach((f) => f());
       }
+    },
+    installPlugin(def) {
+      if (!local) throw new Error('只有手机本地数据支持安装插件');
+      const all = [...plugins.plugins, ...plugins.providers];
+      let id = def.id;
+      for (let n = 2; all.some((d) => d.id === id); n++) id = `${def.id}-${n}`;
+      const finalDef: PluginDef = { ...structuredClone(def), id, author: 'ai' };
+      plugins = { ...plugins, plugins: [...plugins.plugins, finalDef] };
+      local.savePlugins?.(plugins.plugins);
+      bump({
+        data: { ...state.data, [id]: structuredClone(finalDef.initialData) },
+        layout: { ...state.layout, cards: [...state.layout.cards, id] },
+      });
+      push({ kind: 'system', source: 'system', text: `✨ AI 新插件「${finalDef.name}」已上线`, pluginId: id });
+      commit();
+      return finalDef;
+    },
+    deletePlugin(id) {
+      const def = plugins.plugins.find((d) => d.id === id);
+      if (!def) throw new Error('插件不存在');
+      if (def.author !== 'ai') throw new Error('内置插件不能删除，可以在首页移出');
+      plugins = { ...plugins, plugins: plugins.plugins.filter((d) => d.id !== id) };
+      local?.savePlugins?.(plugins.plugins);
+      const data = { ...state.data };
+      delete data[id];
+      bump({ data, layout: { ...state.layout, cards: state.layout.cards.filter((c) => c !== id) } });
+      push({ kind: 'system', source: 'system', text: `🗑 已删除插件「${def.name}」` });
+      commit();
     },
     syncRequest(server) {
       return { data: state.data, baseline: baselines[server] ?? {}, school: state.layout.bindings.campus };

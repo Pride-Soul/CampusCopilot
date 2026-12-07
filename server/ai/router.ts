@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AiCallResult, ThinkMode } from '../../shared/types';
 import { chat, chatStream } from './chat';
+import { clearAiConfig, explainAiError, normalizeInput, publicAiConfig, saveAiConfig } from './config';
+import { listModels, pingLLM } from './llm';
 import { generatePlugin, generatePluginStream } from './generate';
 
 const router = Router();
@@ -27,12 +29,50 @@ function openSSE(_req: Request, res: Response) {
 }
 
 router.get('/status', (_req, res) => {
-  res.json({
-    ok: true,
-    configured: Boolean(process.env.AI_API_KEY),
-    model: process.env.AI_MODEL || '',
-    deepModel: process.env.AI_MODEL_DEEP || '',
-  });
+  const cfg = publicAiConfig();
+  res.json({ ok: true, configured: cfg.configured, model: cfg.model, deepModel: cfg.modelDeep, source: cfg.source });
+});
+
+/* -------------------- AI 配置：网页里手动填 API Key -------------------- */
+
+router.get('/config', (_req, res) => {
+  res.json({ ok: true, config: publicAiConfig() });
+});
+
+/** 保存；apiKey 留空表示沿用当前的 Key（只改模型或地址） */
+router.post('/config', (req, res) => {
+  try {
+    if (req.body?.clear === true) {
+      clearAiConfig();
+    } else {
+      saveAiConfig(normalizeInput(req.body));
+    }
+    res.json({ ok: true, config: publicAiConfig() });
+  } catch (e) {
+    res.json({ ok: false, error: (e as Error).message });
+  }
+});
+
+/** 用表单里的 Key 和地址拉模型列表，不保存 */
+router.post('/config/models', async (req, res) => {
+  try {
+    const cfg = normalizeInput({ ...req.body, model: req.body?.model || 'placeholder' });
+    res.json({ ok: true, models: await listModels(cfg) });
+  } catch (e) {
+    res.json({ ok: false, error: explainAiError(e), models: [] });
+  }
+});
+
+/** 用表单里的配置试连一次，不保存 */
+router.post('/config/test', async (req, res) => {
+  const started = Date.now();
+  try {
+    const cfg = normalizeInput(req.body);
+    const reply = await pingLLM(cfg);
+    res.json({ ok: true, ms: Date.now() - started, reply: reply.slice(0, 40) });
+  } catch (e) {
+    res.json({ ok: false, ms: Date.now() - started, error: explainAiError(e) });
+  }
 });
 
 /* -------------------- 对话历史跨端同步 -------------------- */
@@ -143,7 +183,7 @@ router.post('/chat', async (req, res) => {
     try {
       res.json(await chat(message, history, mode));
     } catch (e) {
-      res.json({ ok: false, reply: '', calls: [], error: (e as Error).message });
+      res.json({ ok: false, reply: '', calls: [], error: explainAiError(e) });
     }
     return;
   }

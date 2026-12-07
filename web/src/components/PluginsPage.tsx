@@ -8,9 +8,9 @@ export interface PluginsPageProps {
 }
 
 export default function PluginsPage({ generator }: PluginsPageProps) {
-  const { state, plugins, setPreset, setCards, setSchool } = useBoard();
+  const { state, plugins, setCards, setSchool, deletePlugin } = useBoard();
   const [err, setErr] = useState('');
-  const presets = plugins?.presets ?? [];
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const installed = plugins?.plugins ?? [];
   const providers = plugins?.providers ?? [];
   const schoolProviders = providers.filter((p) => p.provides === 'campus');
@@ -34,23 +34,6 @@ export default function PluginsPage({ generator }: PluginsPageProps) {
   return (
     <div className="m3-page">
       {err ? <div className="m3-inline-error">{err}</div> : null}
-
-      <div className="m3-seg" role="group" aria-label="预设">
-        {presets.map((pr) => (
-          <button
-            key={pr.id}
-            type="button"
-            className="m3-seg-btn"
-            aria-pressed={pr.id === state?.layout.presetId}
-            onClick={() => run(() => setPreset(pr.id))}
-          >
-            <span className="material-symbols-rounded" aria-hidden="true">
-              {pr.icon ?? 'tune'}
-            </span>
-            {pr.name}
-          </button>
-        ))}
-      </div>
 
       {generator}
 
@@ -90,30 +73,74 @@ export default function PluginsPage({ generator }: PluginsPageProps) {
       <div className="m3-installed">
         {installed.map((p) => {
           const on = cards.includes(p.id);
+          const mine = p.author === 'ai';
           return (
-            <button
-              key={p.id}
-              type="button"
-              className={on ? 'm3-installed-card is-on' : 'm3-installed-card'}
-              aria-pressed={on}
-              onClick={() => toggle(p.id)}
-            >
-              <span className="m3-installed-main">
-                <span className="material-symbols-rounded" aria-hidden="true">
-                  {p.icon ?? 'widgets'}
+            <div key={p.id} className={on ? 'm3-installed-item is-on' : 'm3-installed-item'}>
+              <button
+                type="button"
+                className={on ? 'm3-installed-card is-on' : 'm3-installed-card'}
+                aria-pressed={on}
+                onClick={() => toggle(p.id)}
+              >
+                <span className="m3-installed-main">
+                  <span className="material-symbols-rounded" aria-hidden="true">
+                    {p.icon ?? 'widgets'}
+                  </span>
+                  <span className="m3-installed-name">{p.name}</span>
+                  {mine ? <span className="m3-ai-tag">AI</span> : null}
                 </span>
-                <span className="m3-installed-name">{p.name}</span>
-              </span>
-              <span className="material-symbols-rounded" aria-hidden="true">
-                {on ? 'check_circle' : 'add_circle'}
-              </span>
-            </button>
+                <span className="material-symbols-rounded" aria-hidden="true">
+                  {on ? 'check_circle' : 'add_circle'}
+                </span>
+              </button>
+              {mine ? (
+                <button
+                  type="button"
+                  className="m3-installed-delete"
+                  aria-label={`删除插件${p.name}`}
+                  title="删除插件"
+                  onClick={() => setRemoving({ id: p.id, name: p.name })}
+                >
+                  <span className="material-symbols-rounded" aria-hidden="true">delete</span>
+                </button>
+              ) : null}
+            </div>
           );
         })}
       </div>
+      <p className="m3-installed-hint">点卡片放到首页或移出首页；AI 造的插件可以删除，内置插件只能移出首页。</p>
       {plugins?.errors?.length ? (
         <div className="m3-inline-error">
           {plugins.errors.map((e) => `${e.file}：${e.errors.join('、')}`).join('；')}
+        </div>
+      ) : null}
+
+      {removing ? (
+        <div className="m3-sheet-scrim" onClick={() => setRemoving(null)}>
+          <div className="m3-sheet m3-confirm" role="alertdialog" aria-modal="true" aria-label="删除插件" onClick={(e) => e.stopPropagation()}>
+            <div className="m3-sheet-handle" />
+            <span className="m3-confirm-icon" aria-hidden="true">
+              <span className="material-symbols-rounded">delete</span>
+            </span>
+            <h3 className="m3-sheet-title">删除「{removing.name}」？</h3>
+            <p className="m3-metric-sub">插件和它记录的数据会一起删除，无法恢复。</p>
+            <div className="m3-confirm-actions">
+              <button type="button" className="m3-btn-tonal" onClick={() => setRemoving(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="m3-btn-filled m3-btn-danger"
+                onClick={() => {
+                  const id = removing.id;
+                  setRemoving(null);
+                  run(() => deletePlugin(id));
+                }}
+              >
+                删除
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
     </div>

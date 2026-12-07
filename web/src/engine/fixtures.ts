@@ -274,7 +274,12 @@ export function buildFixtureState(): AppState {
   return {
     version: Date.now(),
     data,
-    layout: { presetId: 'minimal-life', cards: ['water-tracker', 'todo'], bindings: { campus: 'hzau-core' } },
+    // 默认「华农学霸日常」，和服务端 DEFAULT_PRESET、手机 App 一致
+    layout: {
+      presetId: 'hzau-student',
+      cards: FIXTURE_PRESETS.find((p) => p.id === 'hzau-student')!.plugins,
+      bindings: { campus: 'hzau-core' },
+    },
     activity: [{ id: 'a0', time: '09:00:00', kind: 'system', source: 'system', text: '预览数据已就绪（未连接后端）' }],
   };
 }

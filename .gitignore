@@ -1,6 +1,8 @@
 node_modules/
 .env
 server/data/store.json
+# 网页里手动填的 AI Key，不能进仓库
+server/data/ai-config.json
 plugins/generated/
 dist/
 .DS_Store

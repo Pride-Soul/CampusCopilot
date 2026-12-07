@@ -39,6 +39,9 @@ import org.json.JSONObject;
 public final class MainActivity extends Activity {
     private static final String PREFS = "campuscopilot";
     private static final String SERVER = "server";
+    static final String LIVE = "live";
+    private static final String WATCH_TOKEN = "watch_token";
+    private LocalApiServer localApi;
     private static final int FILE_PICK = 1;
     private static final int SCAN = 2;
     private static final Uri APP_ORIGIN = Uri.parse("https://appassets.androidplatform.net");
@@ -83,6 +86,22 @@ public final class MainActivity extends Activity {
             activity.runOnUiThread(() -> {
                 if (activity.idle()) activity.scanServer();
             });
+        }
+
+        /** 手表直连手机：有手表在监听变化推送 */
+        @JavascriptInterface public boolean watchListening() {
+            return PhoneApi.listening();
+        }
+
+        @JavascriptInterface public void watchEvent(String event, String data) {
+            if (event != null && data != null && event.matches("[a-z]+")) PhoneApi.push(event, data);
+        }
+
+        /** 网页告诉原生层：正在实时同步的电脑地址（空 = 用本机数据），蓝牙中转据此决定转给谁 */
+        @JavascriptInterface public void liveChanged(String server) {
+            String clean = server == null || server.isEmpty() ? "" : cleanServer(server);
+            PhoneApi.setLive(clean == null ? "" : clean);
+            activity.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(LIVE, clean == null ? "" : clean).apply();
         }
     }
 
@@ -171,6 +190,10 @@ public final class MainActivity extends Activity {
         body.addView(board, new FrameLayout.LayoutParams(-1, -1));
         showBoardButton();
         server = cleanServer(getSharedPreferences(PREFS, MODE_PRIVATE).getString(SERVER, ""));
+        PhoneApi.setLive(getSharedPreferences(PREFS, MODE_PRIVATE).getString(LIVE, ""));
+        PhoneApi.attach(board);
+        localApi = new LocalApiServer(watchToken());
+        localApi.start();
         board.loadUrl(APP_URL);
     }
 
@@ -280,7 +303,7 @@ public final class MainActivity extends Activity {
     private void scanServer() {
         Intent intent = new ScanOptions()
             .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            .setPrompt("扫描电脑端「手机扫码」里的二维码")
+            .setPrompt("扫描电脑端「手机扫码」或手表上的二维码")
             .setBeepEnabled(false)
             .setOrientationLocked(false)
             .createScanIntent(this);
@@ -289,6 +312,70 @@ public final class MainActivity extends Activity {
         } catch (ActivityNotFoundException ignored) {
             new AlertDialog.Builder(this).setMessage("无法打开扫码").setPositiveButton("关闭", null).show();
         }
+    }
+
+    /** 手表「手机扫码连接」页的二维码：http://手表局域网IP:端口/setup?code=四位数字 */
+    private static boolean isWatchLink(Uri uri) {
+        String host = uri.getHost();
+        String code = uri.getQueryParameter("code");
+        return "http".equals(uri.getScheme()) && "/setup".equals(uri.getPath()) && uri.getPort() > 0 &&
+            host != null && host.matches("(10|172|192)\\.[0-9.]+") && code != null && code.matches("[0-9]{4}");
+    }
+
+    /**
+     * 手机连着电脑（实时同步）时，把电脑地址发给手表，手表直连电脑；
+     * 否则把手机自己的地址发过去，手表直接用手机上的数据。
+     */
+    private void pairWatch(Uri link) {
+        String connected = PhoneApi.live();
+        if (!connected.isEmpty()) {
+            sendToWatch(link, connected, "手表会直接连电脑 " + connected);
+            return;
+        }
+        String ip = LocalApiServer.lanAddress();
+        if (ip == null) {
+            new AlertDialog.Builder(this).setMessage("手机没连 Wi-Fi。请让手机和手表连同一个 Wi-Fi（或手表连手机热点）后再扫。")
+                .setPositiveButton("确定", null).show();
+            return;
+        }
+        sendToWatch(link, "http://" + ip + ":" + LocalApiServer.PORT + "/w/" + watchToken(),
+            "手表会直接连这台手机，使用手机上的数据");
+    }
+
+    /** 手表连手机用的密钥：第一次用时生成，之后不变（已配对的手表不用重配） */
+    private String watchToken() {
+        android.content.SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String token = prefs.getString(WATCH_TOKEN, null);
+        if (token != null && token.matches("[0-9a-f]{32}")) return token;
+        byte[] bytes = new byte[16];
+        new java.security.SecureRandom().nextBytes(bytes);
+        StringBuilder hex = new StringBuilder();
+        for (byte b : bytes) hex.append(String.format(java.util.Locale.ROOT, "%02x", b));
+        token = hex.toString();
+        prefs.edit().putString(WATCH_TOKEN, token).apply();
+        return token;
+    }
+
+    private void sendToWatch(Uri link, String address, String hint) {
+        AlertDialog progress = new AlertDialog.Builder(this).setMessage("正在连接手表…\n" + hint)
+            .setCancelable(false).show();
+        String endpoint = "http://" + link.getHost() + ":" + link.getPort() + "/pair";
+        String code = link.getQueryParameter("code");
+        new Thread(() -> {
+            String message;
+            try {
+                message = WatchPairing.send(endpoint, code, address);
+            } catch (java.io.IOException | JSONException error) {
+                message = "连不上手表，请确认手机和手表在同一个 Wi-Fi，且手表停留在扫码页";
+            }
+            String result = message;
+            runOnUiThread(() -> {
+                progress.dismiss();
+                if (!isFinishing() && !isDestroyed()) {
+                    new AlertDialog.Builder(this).setMessage(result).setPositiveButton("确定", null).show();
+                }
+            });
+        }).start();
     }
 
     private void startDataSync(String address) {
@@ -405,9 +492,14 @@ public final class MainActivity extends Activity {
         if (requestCode == SCAN) {
             String contents = resultCode == RESULT_OK && data != null ? data.getStringExtra(Intents.Scan.RESULT) : null;
             if (contents == null) return;
+            Uri scanned = Uri.parse(contents.trim());
+            if (isWatchLink(scanned)) {
+                if (idle()) pairWatch(scanned);
+                return;
+            }
             String address = cleanServer(contents.trim());
             if (address == null) {
-                new AlertDialog.Builder(this).setMessage("这不是 CampusCopilot 的连接二维码，请扫电脑端「手机扫码」里的二维码")
+                new AlertDialog.Builder(this).setMessage("这不是 CampusCopilot 的连接二维码，请扫电脑端「手机扫码」或手表上的二维码")
                     .setPositiveButton("确定", null).show();
             } else if (idle()) {
                 startDataSync(address);
@@ -425,6 +517,8 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(syncTimeout);
         if (dataSyncDialog != null) dataSyncDialog.dismiss();
         dataBridge.close();
+        PhoneApi.detach(board);
+        if (localApi != null) localApi.stop();
         hideSchool();
         body.removeView(board);
         board.destroy();

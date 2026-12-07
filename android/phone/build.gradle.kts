@@ -29,7 +29,14 @@ android {
     }
 }
 
+// 手表与手机的蓝牙通道。国行设备连不上时两端一起加 -PwearChina=true -Pandroid.enableJetifier=true 重新编译
+val wearChina = providers.gradleProperty("wearChina").orNull == "true"
+
 dependencies {
+    implementation("com.google.android.gms:play-services-wearable:${if (wearChina) "10.2.0" else "20.0.1"}") {
+        // 国行旧库引用的 support 库由 Jetifier 转到 AndroidX
+        if (wearChina) exclude(group = "com.android.support")
+    }
     // 扫码连接电脑：不依赖 Google Play 服务，国内手机也能用
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     // 扫码库运行时要用 ContextCompat 申请相机权限，但没有声明这个依赖，缺了会闪退

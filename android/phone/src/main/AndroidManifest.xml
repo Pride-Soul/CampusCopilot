@@ -19,5 +19,19 @@
         <!-- 扫码页跟随手机方向（库默认横屏） -->
         <activity android:name="com.journeyapps.barcodescanner.CaptureActivity"
             android:screenOrientation="fullSensor" tools:replace="android:screenOrientation" />
+        <meta-data
+            android:name="com.google.android.wearable.local_edition_compatible"
+            android:value="true" />
+        <!-- 手表经系统蓝牙配对发来的请求；无 data 的 BIND_LISTENER 是国行设备需要的 -->
+        <service android:name=".WatchRelayService" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.BIND_LISTENER"
+                    tools:ignore="WearableBindListener" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/campuscopilot/" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

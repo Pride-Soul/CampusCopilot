@@ -77,7 +77,7 @@ fun PairScreen(client: WatchClient, onClose: () -> Unit) {
             }
             else -> {
                 Text(
-                    "手机扫码连接",
+                    "用手机 App 扫码",
                     style = MaterialTheme.typography.caption1,
                     color = WearDim,
                     modifier = Modifier.padding(bottom = 4.dp),

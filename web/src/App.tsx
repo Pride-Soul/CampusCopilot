@@ -11,6 +11,7 @@ import AccountSheet from './components/AccountSheet';
 import InstallPrompt from './components/InstallPrompt';
 import { ANDROID_LOCAL } from './engine/phone';
 import { useBoard } from './engine/board';
+import { usePhoneAiConfig } from './engine/aiKey';
 import NotificationBridge from './components/NotificationBridge';
 import ToastHost from './components/ToastHost';
 import WatchFallback from './components/WatchFallback';
@@ -43,6 +44,8 @@ function Screens() {
   const [askText, setAskText] = useState('');
   // App 只在用本机数据时隐藏造插件；实时同步时走电脑端服务，功能和网页端一致
   const { local } = useBoard();
+  // 手机单机模式：手动填了 Key 或打包内置了 AI，才显示造插件
+  const phoneAi = usePhoneAiConfig();
 
   useEffect(() => {
     const sync = () => setPage(readPage());
@@ -81,7 +84,7 @@ function Screens() {
       copilotPage
     ) : page === 'plugins' ? (
       <PluginsPage
-        generator={!local && (
+        generator={(!local || phoneAi) && (
           <ErrorBoundary fallback="造插件暂不可用">
             <Suspense fallback={<LoadingMark />}>
               <PluginGenerator onCreated={() => { window.location.hash = 'today'; }} />

@@ -23,7 +23,7 @@ import java.net.URLEncoder
 
 /**
  * 手表数据层：HTTP 拉取 + SSE 长连接 + 断线 2 秒轮询。
- * 不依赖 Wear OS 数据层，和电脑/手机走同一套后端接口。
+ * 两种通道走同一套后端接口：Wi-Fi 直连电脑，或经手机中转（[PhoneLink]，只轮询没有 SSE）。
  */
 class WatchClient(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -40,6 +40,12 @@ class WatchClient(context: Context) {
 
     @Volatile
     var baseUrl: String = prefs.getString(KEY_URL, DEFAULT_URL).orEmpty().ifBlank { DEFAULT_URL }
+        private set
+
+    private val phone = PhoneLink(context)
+
+    @Volatile
+    var viaPhone: Boolean = prefs.getBoolean(KEY_VIA_PHONE, false)
         private set
 
     @Volatile
@@ -64,6 +70,10 @@ class WatchClient(context: Context) {
         active = true
         val current = ++generation
         job = scope.launch {
+            if (viaPhone) {
+                phoneLoop(current)
+                return@launch
+            }
             runCatching { fetchPlugins() }
             runCatching { fetchState() }
             launch { pollLoop(current) }
@@ -79,16 +89,37 @@ class WatchClient(context: Context) {
         job?.cancel()
         job = null
         _connected.value = false
+        // 断开可能要等正在进行的连接，放到后台
+        scope.launch { if (!active) phone.close() }
     }
 
     /** 保存并立即重连；返回 null 表示成功，否则是中文错误。 */
     fun updateBaseUrl(input: String): String? {
         val url = normalize(input) ?: return "地址格式不正确"
-        prefs.edit().putString(KEY_URL, url).apply()
+        prefs.edit().putString(KEY_URL, url).putBoolean(KEY_VIA_PHONE, false).apply()
         baseUrl = url
+        viaPhone = false
         stop()
         start()
         return null
+    }
+
+    /** 经手机中转：手机和电脑都通了才切换。回调在主线程。 */
+    fun connectViaPhone(onResult: (Boolean, String) -> Unit) {
+        scope.launch {
+            val error = runCatching {
+                check(JSONObject(phone.request("GET", "/api/health")).optBoolean("ok")) { "手机填的地址不是 CampusCopilot" }
+            }.exceptionOrNull()
+            withContext(Dispatchers.Main) {
+                if (error == null) {
+                    prefs.edit().putBoolean(KEY_VIA_PHONE, true).apply()
+                    viaPhone = true
+                    stop()
+                    start()
+                }
+                onResult(error == null, error?.message ?: "已连接")
+            }
+        }
     }
 
     /** 只测试连接，不保存。回调在主线程。 */
@@ -121,10 +152,14 @@ class WatchClient(context: Context) {
     fun runAction(pluginId: String, action: String) {
         if (pluginId.isBlank() || action.isBlank()) return
         scope.launch {
+            val path = "/api/plugins/${encode(pluginId)}/actions/${encode(action)}"
             runCatching {
-                val conn = URL(
-                    "$baseUrl/api/plugins/${encode(pluginId)}/actions/${encode(action)}",
-                ).openConnection() as HttpURLConnection
+                if (viaPhone) {
+                    phone.request("POST", path, ACTION_BODY)
+                    fetchState()
+                    return@runCatching
+                }
+                val conn = URL(baseUrl + path).openConnection() as HttpURLConnection
                 conn.requestMethod = "POST"
                 conn.doOutput = true
                 conn.connectTimeout = 5000
@@ -134,6 +169,29 @@ class WatchClient(context: Context) {
                 conn.responseCode
                 conn.disconnect()
             }
+        }
+    }
+
+    private suspend fun phoneLoop(current: Int) {
+        var round = 0
+        var lastNoticeId: String? = null
+        var seeded = false
+        while (active && current == generation) {
+            val ok = runCatching {
+                if (round % 10 == 0) fetchPlugins()
+                fetchState()
+            }.isSuccess
+            if (!active || current != generation) break
+            _connected.value = ok
+            if (ok) {
+                round += 1
+                // 没有 SSE 推送，靠提醒编号变化来触发振动
+                val notice = _snapshot.value.notice
+                if (seeded && notice != null && notice.id != lastNoticeId) _toasts.tryEmit(notice)
+                lastNoticeId = notice?.id ?: lastNoticeId
+                seeded = true
+            }
+            delay(3000)
         }
     }
 
@@ -207,11 +265,11 @@ class WatchClient(context: Context) {
     }
 
     private fun fetchState() {
-        parseState(JSONObject(readFrom(baseUrl, "/api/state")))
+        parseState(JSONObject(read("/api/state")))
     }
 
     private fun fetchPlugins() {
-        parsePlugins(JSONObject(readFrom(baseUrl, "/api/plugins")))
+        parsePlugins(JSONObject(read("/api/plugins")))
     }
 
     private fun parseState(root: JSONObject) {
@@ -320,6 +378,9 @@ class WatchClient(context: Context) {
         return null
     }
 
+    private fun read(path: String): String =
+        if (viaPhone) phone.request("GET", path) else readFrom(baseUrl, path)
+
     private fun readFrom(base: String, path: String): String {
         val conn = URL(base + path).openConnection() as HttpURLConnection
         conn.connectTimeout = 5000
@@ -349,6 +410,7 @@ class WatchClient(context: Context) {
     companion object {
         const val DEFAULT_URL = "http://10.0.2.2:3001"
         private const val KEY_URL = "server_url"
+        private const val KEY_VIA_PHONE = "via_phone"
         private const val ACTION_BODY = """{"params":{},"source":"watch"}"""
     }
 }

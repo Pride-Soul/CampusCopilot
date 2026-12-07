@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useBoard } from '../engine/board';
-import { apiUrl } from '../api/client';
-import { PHONE_AI } from '../engine/phoneAi';
+import { AiSettings } from './AiSettings';
 import {
   canPromptInstall,
   isIOS,
@@ -33,7 +32,6 @@ const DEVICES = [
 /** 账号与设置：学校账号 / 同步与设备 / AI 模型（SPEC 11.5） */
 export default function AccountSheet({ open, onClose, onOpenSync }: AccountSheetProps) {
   const { state, plugins, presence, connected, preview, local, phone } = useBoard();
-  const [model, setModel] = useState('');
   const [canInstall, setCanInstall] = useState(canPromptInstall);
   const [notifyState, setNotifyState] = useState<NotifyState>(notificationSupport);
   const [notifyOn, setNotifyOn] = useState(notificationsEnabled);
@@ -46,20 +44,6 @@ export default function AccountSheet({ open, onClose, onOpenSync }: AccountSheet
     setNotifyOn(notificationsEnabled());
   }, [open]);
 
-  useEffect(() => {
-    if (!open || local) return;
-    let alive = true;
-    fetch(apiUrl('/api/ai/status'))
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (alive && j) setModel(j.model ?? j.modelName ?? '');
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [open, local]);
-
   if (!open) return null;
   const installed = local || isStandalone();
   const ios = isIOS();
@@ -68,10 +52,10 @@ export default function AccountSheet({ open, onClose, onOpenSync }: AccountSheet
   const school = plugins?.providers.find((p) => p.id === campusId);
   const syncText = phone?.server && !phone.live
     ? `正在连接 ${phone.server}，连上前先显示本机数据`
-    : local ? '数据保存在本机。扫电脑上的二维码，或填入服务地址，即可与电脑、手表实时同步。' : preview
+    : local ? '数据保存在本机。扫手表上的二维码，手表就直接用这台手机的数据（同一 Wi-Fi 或手表连手机热点，App 保持打开）；扫电脑上的二维码则与电脑实时同步，之后再扫手表，手表会连到电脑。' : preview
     ? '预览模式：数据来自浏览器本地示例'
     : connected
-      ? `实时同步中 · ${presence.total} 台设备${phone?.server ? ` · ${phone.server}` : ''}`
+      ? `实时同步中 · ${presence.total} 台设备${phone?.server ? ` · ${phone.server} · 此时扫手表，手表会连这台电脑` : ''}`
       : '实时连接中断，已切换为轮询';
   const notifyText =
     notifyState === 'unsupported'
@@ -143,7 +127,7 @@ export default function AccountSheet({ open, onClose, onOpenSync }: AccountSheet
                 }}
               >
                 <span className="material-symbols-rounded" aria-hidden="true">qr_code_scanner</span>
-                扫码连接电脑
+                扫码连接电脑 / 手表
               </button>
               <button
                 type="button"
@@ -227,9 +211,7 @@ export default function AccountSheet({ open, onClose, onOpenSync }: AccountSheet
 
         <section className="m3-sheet-block">
           <h3 className="m3-sheet-title">AI 模型</h3>
-          <p className="m3-metric-sub">
-            {model ? `当前模型：${model}` : local ? (PHONE_AI ? `当前模型：${PHONE_AI.model}（手机内置）` : 'AI 功能可在 CampusCopilot 网页端使用') : preview ? '预览模式未连接后端' : '由电脑端配置'}
-          </p>
+          <AiSettings />
         </section>
       </div>
     </div>

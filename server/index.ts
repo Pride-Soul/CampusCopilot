@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { getPluginsPayload, loadAll } from './registry';
-import { getState, importProviderData, resetAll, runAction, setLayout, syncPhoneData } from './store';
+import { deleteGeneratedPlugin, getState, importProviderData, resetAll, runAction, setLayout, syncPhoneData } from './store';
+import type { Device } from '../shared/types';
 import { broadcast, sseHandler } from './bus';
 import { startAutomation } from './automation';
 import { transcribe } from './voice';
@@ -67,6 +68,15 @@ app.post('/api/plugins/:id/actions/:action', (req, res) => {
     const params = body.params && typeof body.params === 'object' ? body.params : {};
     const source = ['pc', 'mobile', 'watch', 'ai'].includes(body.source) ? body.source : 'pc';
     res.json({ ok: true, state: runAction(req.params.id, req.params.action, params, source) });
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
+app.delete('/api/plugins/:id', (req, res) => {
+  try {
+    const source = ['pc', 'mobile', 'watch'].includes(String(req.query.source)) ? (req.query.source as Device) : 'pc';
+    res.json({ ok: true, state: deleteGeneratedPlugin(req.params.id, source) });
   } catch (error) {
     fail(res, error);
   }

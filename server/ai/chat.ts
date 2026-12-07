@@ -6,6 +6,7 @@ import { callLLM, callLLMStream } from './llm';
 import { extractJson } from './extractJson';
 import { partialReply } from '../../shared/chatReply';
 import { generatePluginStream } from './generate';
+import { explainAiError, getAiConfig } from './config';
 
 /** Copilot 自带的「系统动作」：不属于任何插件，由服务端特殊处理 */
 const SYSTEM_PLUGIN = 'copilot';
@@ -84,7 +85,7 @@ ${dataText}
 
 type History = { role: string; content: string }[];
 
-/** 三种思考模式：提示词附加要求 + 采样参数；深度模式可在 .env 里用 AI_MODEL_DEEP 换成推理模型 */
+/** 三种思考模式：提示词附加要求 + 采样参数；深度模式可单独配一个推理模型（设置页或 .env 的 AI_MODEL_DEEP） */
 const MODES: Record<ThinkMode, { hint: string; temperature: number; maxTokens: number; timeoutMs: number; model?: () => string | undefined }> = {
   fast: {
     hint: '本轮是「快速」模式：直接给结论，reply 不超过 40 个字，不寒暄、不解释。',
@@ -100,7 +101,7 @@ const MODES: Record<ThinkMode, { hint: string; temperature: number; maxTokens: n
     temperature: 0.4,
     maxTokens: 2000,
     timeoutMs: 60000,
-    model: () => process.env.AI_MODEL_DEEP || undefined,
+    model: () => getAiConfig().modelDeep || undefined,
   },
 };
 
@@ -297,7 +298,7 @@ export async function* chatStream(
       }
     }
   } catch (e) {
-    yield { type: 'error', error: (e as Error).message };
+    yield { type: 'error', error: explainAiError(e) };
     return;
   }
 

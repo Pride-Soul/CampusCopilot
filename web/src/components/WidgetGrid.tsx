@@ -5,10 +5,12 @@
  *   悬停片刻才换位，快速划过不会打乱顺序；拖出网格有橡皮筋阻尼；靠近屏幕上下边缘自动滚动。
  * - 调整大小：拖右下角，选框实时跟手，卡片本身吸附到最近的格子尺寸；松手后选框回弹贴合。
  * - 顺序通过 board.setCards 保存；尺寸是本机偏好，存 localStorage。
+ * - 尺寸决定内容多少（小 = 核心数字，中 = 摘要，大 = 全部）；点标题栏打开完整详情。
+ * - 编辑模式：左上角「−」移出首页，顶部分段选尺寸；「添加」就地弹出可添加的小组件。
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
 import type { PluginsPayload } from '../../../shared/types';
-import { PluginRenderer } from '../engine/PluginRenderer';
+import { PluginRenderer, type Density } from '../engine/PluginRenderer';
 import ErrorBoundary from './ErrorBoundary';
 
 type Plugin = PluginsPayload['plugins'][number];
@@ -16,6 +18,9 @@ type Size = '1x1' | '2x1' | '2x2' | '4x1';
 
 const SIZES: Size[] = ['1x1', '2x1', '2x2', '4x1'];
 const SIZE_LABEL: Record<Size, string> = { '1x1': '小', '2x1': '中', '2x2': '大', '4x1': '通栏' };
+const DENSITY: Record<Size, Density> = { '1x1': 'small', '2x1': 'medium', '2x2': 'full', '4x1': 'medium' };
+/** 宽屏 4 列才有「通栏」；手机 2 列时它和「中」一样宽，不提供 */
+const WIDE_QUERY = '(min-width: 768px)';
 const SIZE_KEY = 'lifeos.cardSizes';
 
 /** 手感参数 */
@@ -41,9 +46,23 @@ function loadSizes(): Record<string, Size> {
   }
 }
 
-function defaultSize(plugin: Plugin): Size {
+function defaultSize(plugin: Plugin, wide: boolean): Size {
   const raw = plugin.views?.card?.size ?? '2x1';
-  return SIZES.includes(raw as Size) ? (raw as Size) : '2x1';
+  const size = SIZES.includes(raw as Size) ? (raw as Size) : '2x1';
+  // 手机上默认收成「中」，少滑几屏；需要时再在编辑里调大
+  return !wide && size === '2x2' ? '2x1' : size;
+}
+
+function useWide(): boolean {
+  const [wide, setWide] = useState(() => window.matchMedia?.(WIDE_QUERY).matches ?? false);
+  useEffect(() => {
+    const mq = window.matchMedia?.(WIDE_QUERY);
+    if (!mq) return;
+    const sync = () => setWide(mq.matches);
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+  return wide;
 }
 
 /** 把拖出来的列数 / 行数吸附到允许的尺寸 */
@@ -80,6 +99,10 @@ interface Props {
   newIds: string[];
   onAction(pluginId: string, action: string, params?: Record<string, unknown>): void;
   onReorder(ids: string[]): void;
+  /** 还没放到首页的插件，供「添加」面板选择 */
+  available: Plugin[];
+  onAdd(id: string): void;
+  onRemove(id: string): void;
 }
 
 interface DragState {
@@ -134,8 +157,18 @@ interface ResizeState {
   size: Size;
 }
 
-export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder }: Props) {
+export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder, available, onAdd, onRemove }: Props) {
+  const wide = useWide();
+  const sizeOptions = wide ? SIZES : SIZES.filter((s) => s !== '4x1');
+  const sizeOf = (id: string, plugin: Plugin): Size => {
+    const saved = sizes[id];
+    if (saved && sizeOptions.includes(saved)) return saved;
+    if (saved === '4x1') return '2x1';
+    return defaultSize(plugin, wide);
+  };
   const [editing, setEditing] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [order, setOrder] = useState(ids);
   const [sizes, setSizes] = useState<Record<string, Size>>(loadSizes);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -424,7 +457,7 @@ export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder }: P
     }
     const n = cols();
     const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
-    const size = sizes[id] ?? defaultSize(plugin);
+    const size = sizeOf(id, plugin);
     const rows = size === '2x2' && n >= 4 ? 2 : 1;
     resize.current = {
       id,
@@ -496,8 +529,7 @@ export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder }: P
     window.setTimeout(() => setResizeId((cur) => (cur === r.id ? null : cur)), 440);
   };
 
-  const cycleSize = (id: string, current: Size) => {
-    const next = SIZES[(SIZES.indexOf(current) + 1) % SIZES.length];
+  const chooseSize = (id: string, next: Size) => {
     haptic(6);
     setSizes((prev) => ({ ...prev, [id]: next }));
   };
@@ -528,11 +560,11 @@ export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder }: P
             <button type="button" className="m3-link-btn is-muted" onClick={() => setSizes({})}>
               恢复默认尺寸
             </button>
-          ) : (
-            <button type="button" className="m3-link-btn" onClick={() => { window.location.hash = 'plugins'; }}>
-              添加
-            </button>
-          )}
+          ) : null}
+          <button type="button" className="m3-link-btn" onClick={() => setAdding(true)}>
+            <span className="material-symbols-rounded" aria-hidden="true">add</span>
+            添加
+          </button>
           {ids.length ? (
             <button
               type="button"
@@ -547,9 +579,9 @@ export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder }: P
         </div>
       </div>
       {editing ? (
-        <p className="m3-edit-hint">按住卡片拖动排序，拖右下角调整大小。按 Esc 或「完成」退出。</p>
+        <p className="m3-edit-hint">拖动排序 · 选「小 / 中 / 大」或拖右下角改大小 · 点「−」移出首页</p>
       ) : ids.length ? (
-        <p className="m3-edit-hint is-quiet">长按卡片可直接拖动</p>
+        <p className="m3-edit-hint is-quiet">长按卡片可直接拖动，点标题看详情</p>
       ) : null}
 
       <div
@@ -559,7 +591,7 @@ export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder }: P
         {order.map((id, i) => {
           const plugin = byId(id);
           if (!plugin) return null;
-          const size = sizes[id] ?? defaultSize(plugin);
+          const size = sizeOf(id, plugin);
           return (
             <div
               key={id}
@@ -581,7 +613,13 @@ export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder }: P
             >
               <div className="m3-cell-body" inert={editing || undefined}>
                 <ErrorBoundary fallback="插件加载失败">
-                  <PluginRenderer plugin={plugin} isNew={newIds.includes(id)} onAction={onAction} />
+                  <PluginRenderer
+                    plugin={plugin}
+                    isNew={newIds.includes(id)}
+                    density={DENSITY[size]}
+                    onExpand={() => setOpenId(id)}
+                    onAction={onAction}
+                  />
                 </ErrorBoundary>
               </div>
               {editing ? (
@@ -589,12 +627,29 @@ export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder }: P
                   <button
                     type="button"
                     data-no-drag
-                    className="m3-cell-size"
-                    title="切换尺寸"
-                    onClick={() => cycleSize(id, size)}
+                    className="m3-cell-remove"
+                    aria-label={`把${plugin.name}移出首页`}
+                    onClick={() => {
+                      haptic(8);
+                      onRemove(id);
+                    }}
                   >
-                    {SIZE_LABEL[size]}
+                    <span className="material-symbols-rounded" aria-hidden="true">remove</span>
                   </button>
+                  <div className="m3-cell-size" role="radiogroup" aria-label="尺寸" data-no-drag>
+                    {sizeOptions.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        role="radio"
+                        aria-checked={s === size}
+                        className="m3-cell-size-opt"
+                        onClick={() => chooseSize(id, s)}
+                      >
+                        {SIZE_LABEL[s]}
+                      </button>
+                    ))}
+                  </div>
                   <button
                     type="button"
                     data-no-drag
@@ -616,6 +671,76 @@ export default function WidgetGrid({ ids, byId, newIds, onAction, onReorder }: P
           );
         })}
       </div>
+
+      {openId && byId(openId) ? (
+        <div className="m3-sheet-scrim" onClick={() => setOpenId(null)}>
+          <div
+            className="m3-sheet m3-widget-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label={byId(openId)!.name}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="m3-sheet-handle" />
+            <ErrorBoundary fallback="插件加载失败">
+              <PluginRenderer plugin={byId(openId)!} density="full" onAction={onAction} />
+            </ErrorBoundary>
+            <button type="button" className="m3-btn-tonal m3-sheet-close" onClick={() => setOpenId(null)}>
+              收起
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {adding ? (
+        <div className="m3-sheet-scrim" onClick={() => setAdding(false)}>
+          <div className="m3-sheet" role="dialog" aria-modal="true" aria-label="添加小组件" onClick={(e) => e.stopPropagation()}>
+            <div className="m3-sheet-handle" />
+            <h3 className="m3-sheet-title">添加小组件</h3>
+            {available.length ? (
+              <ul className="m3-add-list">
+                {available.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      className="m3-add-row"
+                      data-color={p.themeColor ?? 'primary'}
+                      onClick={() => {
+                        haptic(8);
+                        onAdd(p.id);
+                      }}
+                    >
+                      <span className="m3-card-icon" aria-hidden="true">
+                        <span className="material-symbols-rounded">{p.icon ?? 'widgets'}</span>
+                      </span>
+                      <span className="m3-add-main">
+                        <span className="m3-add-name">
+                          {p.name}
+                          {p.author === 'ai' ? <span className="m3-ai-tag">AI</span> : null}
+                        </span>
+                        <span className="m3-add-desc">{p.description}</span>
+                      </span>
+                      <span className="material-symbols-rounded m3-add-plus" aria-hidden="true">add_circle</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="m3-metric-sub">所有插件都已经在首页了。想要新的，可以让 Copilot 帮你做一个。</p>
+            )}
+            <button
+              type="button"
+              className="m3-btn-tonal"
+              onClick={() => {
+                setAdding(false);
+                window.location.hash = 'plugins';
+              }}
+            >
+              管理全部插件
+            </button>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }

@@ -3,17 +3,25 @@
   "version": "1.0.0",
   "type": "plugin",
   "name": "今日课程",
-  "description": "显示今天的课程与教室，也可模拟下课触发提醒",
+  "description": "显示今天的课程与教室，点开可查看完整课表",
   "icon": "schedule",
   "themeColor": "primary",
-  "dependsOn": ["campus"],
-  "initialData": { "lastClassEnd": "" },
+  "dependsOn": [
+    "campus"
+  ],
+  "initialData": {
+    "lastClassEnd": ""
+  },
   "actions": [
     {
       "name": "endClass",
       "label": "模拟下课",
       "description": "模拟一节课结束，发出 schedule.class_ended 事件",
-      "mutation": { "set": { "lastClassEnd": "$now" } },
+      "mutation": {
+        "set": {
+          "lastClassEnd": "$now"
+        }
+      },
       "emits": "schedule.class_ended"
     }
   ],
@@ -21,13 +29,25 @@
     "card": {
       "size": "2x2",
       "blocks": [
-        { "type": "metric", "label": "{{campus.courseDayLabel}}的课", "value": "{{campus.todayCount}} 节",
-          "sub": "{{campus.weekLabel}}" },
-        { "type": "list", "source": "campus.todayCourses", "titleField": "title", "subField": "time",
-          "badgeField": "room", "limit": 6, "emptyText": "今天没有课" },
-        { "type": "action_button", "action": "endClass", "label": "模拟下课", "variant": "tonal" }
+        {
+          "type": "metric",
+          "label": "{{campus.courseDayLabel}}的课",
+          "value": "{{campus.todayCount}} 节",
+          "sub": "{{campus.weekLabel}}"
+        },
+        {
+          "type": "list",
+          "source": "campus.todayCourses",
+          "titleField": "title",
+          "subField": "time",
+          "badgeField": "room",
+          "limit": 6,
+          "emptyText": "今天没有课"
+        }
       ]
     },
-    "wear": { "summary": "{{campus.courseDayLabel}} {{campus.todayCount}} 节", "primaryAction": "endClass" }
+    "wear": {
+      "summary": "{{campus.courseDayLabel}} {{campus.todayCount}} 节"
+    }
   }
 }

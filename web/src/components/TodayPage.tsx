@@ -5,6 +5,7 @@ import { DEVICE } from '../api/client';
 import ErrorBoundary from './ErrorBoundary';
 import { QuickActions, TodayStats } from './TodayOverview';
 import WidgetGrid from './WidgetGrid';
+import ScheduleView from './ScheduleView';
 
 /** 今日页：今日课程占整行 hero，其余小组件进网格（SPEC 11.5） */
 export default function TodayPage() {
@@ -13,6 +14,7 @@ export default function TodayPage() {
   const prev = useRef<string[] | null>(null);
   const [newIds, setNewIds] = useState<string[]>([]);
   const [err, setErr] = useState('');
+  const [scheduleOpen, setScheduleOpen] = useState(false);
 
   useEffect(() => {
     if (prev.current) setNewIds(cards.filter((id) => !prev.current!.includes(id)));
@@ -31,6 +33,8 @@ export default function TodayPage() {
 
   if (!state) return null;
   const hero = heroId ? byId(heroId) : undefined;
+  const campusId = state.layout.bindings.campus;
+  const campus = campusId ? (state.data[campusId] as Record<string, any> | undefined) : undefined;
 
   return (
     <div className="m3-page">
@@ -40,7 +44,13 @@ export default function TodayPage() {
       <div className={hero ? 'm3-today-top' : 'm3-today-top is-solo'}>
         {hero ? (
           <ErrorBoundary fallback="插件加载失败">
-            <PluginRenderer plugin={hero} variant="hero" onAction={act} />
+            <PluginRenderer
+              plugin={hero}
+              variant="hero"
+              onAction={act}
+              onOpen={campus ? () => setScheduleOpen(true) : undefined}
+              openLabel="完整课表"
+            />
           </ErrorBoundary>
         ) : null}
         <QuickActions wide={DEVICE === 'pc'} />
@@ -51,6 +61,15 @@ export default function TodayPage() {
         byId={byId}
         newIds={newIds}
         onAction={act}
+        available={(plugins?.plugins ?? []).filter((p) => !cards.includes(p.id))}
+        onAdd={(id) => {
+          setErr('');
+          void setCards([...cards, id]).catch((e: unknown) => setErr(e instanceof Error ? e.message : '添加失败'));
+        }}
+        onRemove={(id) => {
+          setErr('');
+          void setCards(cards.filter((c) => c !== id)).catch((e: unknown) => setErr(e instanceof Error ? e.message : '移除失败'));
+        }}
         onReorder={(next) => {
           // 今日课程 hero 保持原位，其余位置按新顺序填回
           let i = 0;
@@ -73,6 +92,7 @@ export default function TodayPage() {
           </button>
         </section>
       ) : null}
+      {scheduleOpen && campus ? <ScheduleView campus={campus} onClose={() => setScheduleOpen(false)} /> : null}
     </div>
   );
 }

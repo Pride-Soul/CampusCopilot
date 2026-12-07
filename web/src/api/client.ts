@@ -183,6 +183,14 @@ export const setCards = (cards: string[]) =>
 export const setSchool = (providerId: string) =>
   post<StateReply>('/api/layout', { bindings: { campus: providerId }, source: DEVICE }).then((r) => r.state);
 
+/** 删除 AI 生成的插件（内置插件服务端会拒绝） */
+export async function deletePlugin(pluginId: string): Promise<AppState> {
+  const r = await fetch(apiUrl(`/api/plugins/${encodeURIComponent(pluginId)}?source=${DEVICE}`), { method: 'DELETE' });
+  const j = await r.json().catch(() => ({ ok: false, error: '服务器返回了非 JSON 内容' }));
+  if (!r.ok || j.ok === false) throw new Error(j.error ?? '删除失败');
+  return j.state as AppState;
+}
+
 export const importProviderData = (providerId: string, data: Record<string, unknown>) =>
   post<StateReply>(`/api/providers/${providerId}/import`, { data, source: DEVICE }).then((r) => r.state);
 
@@ -301,3 +309,40 @@ export const aiGenerate = (prompt: string) =>
   postSoft<GenerateResponse>('/api/ai/generate-plugin', { prompt, source: DEVICE });
 
 export const getLanUrls = () => getJson<{ urls: string[] }>('/api/lan').then((j) => j.urls);
+
+/* ---------- AI 配置（电脑端保存，所有连到这台电脑的设备共用） ---------- */
+
+export interface AiConfigView {
+  source: 'saved' | 'env' | 'none';
+  configured: boolean;
+  keyMasked: string;
+  baseURL: string;
+  model: string;
+  modelDeep: string;
+  jsonMode: boolean;
+}
+
+export interface AiConfigInput {
+  /** 留空表示沿用已保存的 Key */
+  apiKey?: string;
+  baseURL: string;
+  model: string;
+  modelDeep?: string;
+  jsonMode?: boolean;
+}
+
+export async function getAiConfig(): Promise<AiConfigView> {
+  return (await getJson<{ config: AiConfigView }>('/api/ai/config')).config;
+}
+
+export async function saveAiConfig(input: AiConfigInput | { clear: true }): Promise<AiConfigView> {
+  return (await post<{ config: AiConfigView }>('/api/ai/config', input)).config;
+}
+
+export async function testAiConfig(input: AiConfigInput): Promise<{ ok: boolean; ms: number; reply?: string; error?: string }> {
+  return postSoft('/api/ai/config/test', input);
+}
+
+export async function listAiModels(input: Pick<AiConfigInput, 'apiKey' | 'baseURL'>): Promise<{ ok: boolean; models: string[]; error?: string }> {
+  return postSoft('/api/ai/config/models', input);
+}

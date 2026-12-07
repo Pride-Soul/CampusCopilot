@@ -8,7 +8,8 @@ import * as api from '../api/client';
 import { LiveProvider, useLive } from '../api/client';
 import { createPreviewStore } from './preview';
 import { attachPhoneSync, liveServer, phoneStore, setLiveServer, subscribeLive } from './phone';
-import { PHONE_AI, phoneChatStream } from './phoneAi';
+import { attachWatchApi } from './watchApi';
+import { phoneChatStream, phoneGenerate } from './phoneAi';
 
 export interface Board {
   /** true = 后端未连上，正在用预览数据 */
@@ -27,6 +28,8 @@ export interface Board {
   setPreset(id: string): Promise<void>;
   setCards(cards: string[]): Promise<void>;
   setSchool(providerId: string): Promise<void>;
+  /** 删除 AI 生成的插件：定义、数据、首页卡片一起删 */
+  deletePlugin(pluginId: string): Promise<void>;
   resetDemo(): Promise<void>;
   aiChat(message: string, history: { role: string; content: string }[], mode?: ThinkMode): Promise<ChatResponse>;
   aiChatStream(
@@ -73,6 +76,9 @@ function liveBoard(live: api.LiveValue): Omit<Board, 'preview'> {
     setSchool: async (id) => {
       await api.setSchool(id);
     },
+    deletePlugin: async (id) => {
+      await api.deletePlugin(id);
+    },
     resetDemo: async () => {
       await api.resetDemo();
     },
@@ -105,6 +111,7 @@ function BoardInner({ children }: { children: ReactNode }) {
         setPreset: async (id) => store.setPreset(id),
         setCards: async (cards) => store.setCards(cards),
         setSchool: async (id) => store.setSchool(id),
+        deletePlugin: async (id) => store.deletePlugin(id),
         resetDemo: async () => store.reset(),
         aiChat: async () => ({ ok: false, reply: '', calls: [], error: '预览模式未连接后端，AI 对话不可用' }),
         aiChatStream: async () => ({ ok: false, reply: '', calls: [], error: '预览模式未连接后端，AI 对话不可用' }),
@@ -126,6 +133,7 @@ function PhoneBoard({ children }: { children: ReactNode }) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   useEffect(() => {
     const stop = attachPhoneSync(store);
+    const stopWatch = attachWatchApi(store);
     const refresh = () => {
       try { store.refresh(); } catch (error) { console.error(error); }
     };
@@ -133,15 +141,13 @@ function PhoneBoard({ children }: { children: ReactNode }) {
     const timer = window.setInterval(refresh, 30000);
     return () => {
       stop();
+      stopWatch();
       window.clearInterval(timer);
     };
   }, [store]);
 
   const server = useSyncExternalStore(subscribeLive, liveServer);
-  const unavailable = '此功能需要在 CampusCopilot 网页端使用';
-  const chat = async () => ({ ok: false, reply: '', calls: [], error: unavailable });
-  const ai = { getSnapshot: store.getSnapshot, runAction: store.runAction };
-  const generate = async (): Promise<GenerateResponse> => ({ ok: false, error: unavailable, attempts: 0 });
+  const ai = { getSnapshot: store.getSnapshot, runAction: store.runAction, installPlugin: store.installPlugin };
   const board: Board = {
     ...snap, preview: false, local: true, connected: false,
     dismissToast: store.dismissToast,
@@ -150,10 +156,13 @@ function PhoneBoard({ children }: { children: ReactNode }) {
     setPreset: async (id) => store.setPreset(id),
     setCards: async (cards) => store.setCards(cards),
     setSchool: async (id) => store.setSchool(id),
+    deletePlugin: async (id) => store.deletePlugin(id),
     resetDemo: async () => store.reset(),
-    aiChat: PHONE_AI ? (message, history, mode) => phoneChatStream(ai, message, history, {}, mode) : chat,
-    aiChatStream: PHONE_AI ? (message, history, handlers, mode) => phoneChatStream(ai, message, history, handlers, mode) : chat,
-    aiGenerate: generate, aiGenerateStream: generate,
+    // 手机直连模型：Key 可以在设置里随时填，没填时这些函数会返回「还没有配置 AI」
+    aiChat: (message, history, mode) => phoneChatStream(ai, message, history, {}, mode),
+    aiChatStream: (message, history, handlers, mode) => phoneChatStream(ai, message, history, handlers, mode),
+    aiGenerate: (prompt) => phoneGenerate(ai, prompt),
+    aiGenerateStream: (prompt, handlers) => phoneGenerate(ai, prompt, handlers),
     lanUrls: async () => [],
     phone: { server, live: false, disconnect: () => setLiveServer(null) },
   };

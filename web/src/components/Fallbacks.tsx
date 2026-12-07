@@ -10,6 +10,7 @@ import ThinkingMark from '../ai/ThinkingMark';
 import { useBoard } from '../engine/board';
 import { apiUrl } from '../api/client';
 import { MODES, ModeSwitch, ThinkingBubble, TypeText, useThinkMode } from './CopilotFx';
+import { AiSettingsDialog } from './AiSettings';
 
 interface Msg {
   id: number;
@@ -31,6 +32,13 @@ interface Msg {
 }
 
 const SUGGESTIONS = ['我明天几点上课？', '记一笔食堂午饭 15 元', '加一条待办：周五交实验报告'];
+/** 空对话时的引导卡：图标 + 一句话，点了直接发 */
+const STARTERS: { icon: string; text: string; hint: string }[] = [
+  { icon: 'event', text: '我明天几点上课？', hint: '查课表' },
+  { icon: 'payments', text: '记一笔食堂午饭 15 元', hint: '记账' },
+  { icon: 'checklist', text: '加一条待办：周五交实验报告', hint: '待办' },
+  { icon: 'widgets', text: '帮我做一个番茄钟插件', hint: '造插件' },
+];
 const STEPS = ['正在理解需求…', '正在编写插件 JSON…', '正在校验并试运行…'];
 
 let nextMsgId = 1;
@@ -154,8 +162,14 @@ async function pushHistory(list: Msg[]): Promise<SyncedMsg[] | null> {
   }
 }
 
+/** 这些报错说明 AI 没配好或 Key 不对，气泡里给一个「去填写 API Key」 */
+const NEEDS_KEY = /配置 AI|API Key|AI_API_KEY|密钥|401|403|402|余额/;
+
 export function CopilotFallback({ layout, initialText }: { layout: 'side' | 'page'; initialText?: string }) {
-  const { aiChatStream } = useBoard();
+  const [aiOpen, setAiOpen] = useState(false);
+  const { aiChatStream, state } = useBoard();
+  const campusId = state?.layout.bindings.campus;
+  const campus = campusId ? (state?.data[campusId] as Record<string, any> | undefined) : undefined;
   const [msgs, setMsgs] = useState<Msg[]>(loadHistory);
   const [text, setText] = useState(initialText ?? '');
   const [busy, setBusy] = useState(false);
@@ -369,14 +383,52 @@ export function CopilotFallback({ layout, initialText }: { layout: 'side' | 'pag
 
   const waiting = busy && liveId.current == null;
   const typing = msgs.some((x) => x.fresh);
+  const clearChat = () => {
+    if (!window.confirm('清空当前对话历史？其他设备会同步清空。')) return;
+    setMsgs([]);
+    try {
+      localStorage.removeItem(HISTORY_KEY);
+    } catch {
+      /* 本地存储不可用时忽略 */
+    }
+    void fetch(apiUrl('/api/ai/history'), { method: 'DELETE' }).catch(() => {});
+  };
 
   return (
-    <div className={layout === 'page' ? 'm3-copilot is-page' : 'm3-copilot'}>
+    <div className={layout === 'page' ? 'm3-copilot is-page' : 'm3-copilot is-side'}>
       <header className="m3-copilot-head">
-        <ThinkingMark state={waiting ? 'thinking' : 'done'} size={layout === 'page' ? 64 : 44} tile />
-        <div className="m3-copilot-title">Copilot</div>
+        <ThinkingMark state={waiting ? 'thinking' : 'done'} size={layout === 'page' ? 56 : 40} tile />
+        <div className="m3-copilot-id">
+          <div className="m3-copilot-title">Copilot</div>
+          <div className="m3-copilot-status">
+            <span className={busy ? 'm3-copilot-dot is-busy' : 'm3-copilot-dot'} aria-hidden="true" />
+            {busy ? status || '正在处理…' : '可直接帮你操作插件'}
+          </div>
+        </div>
+        {layout === 'side' ? (
+          <div className="m3-copilot-tools">
+            <button type="button" className="m3-icon-btn" aria-label="AI 模型设置" title="AI 模型 / API Key" onClick={() => setAiOpen(true)}>
+              <span className="material-symbols-rounded" aria-hidden="true">key</span>
+            </button>
+            {msgs.length ? (
+              <button type="button" className="m3-icon-btn" aria-label="清空对话" title="清空对话" disabled={busy || typing} onClick={clearChat}>
+                <span className="material-symbols-rounded" aria-hidden="true">delete_sweep</span>
+              </button>
+            ) : null}
+            <a className="m3-icon-btn" href="#copilot" aria-label="全屏打开 Copilot" title="全屏打开">
+              <span className="material-symbols-rounded" aria-hidden="true">open_in_full</span>
+            </a>
+          </div>
+        ) : (
+          <div className="m3-copilot-tools">
+            <button type="button" className="m3-icon-btn" aria-label="AI 模型设置" title="AI 模型 / API Key" onClick={() => setAiOpen(true)}>
+              <span className="material-symbols-rounded" aria-hidden="true">key</span>
+            </button>
+          </div>
+        )}
         <ModeSwitch mode={mode} onChange={setMode} disabled={busy} />
       </header>
+      <AiSettingsDialog open={aiOpen} onClose={() => setAiOpen(false)} />
 
       <div className="m3-chat" ref={chatRef}>
         {msgs.length ? (
@@ -396,6 +448,12 @@ export function CopilotFallback({ layout, initialText }: { layout: 'side' | 'pag
                   onProgress={() => stickToBottom()}
                 />
                 {x.streaming && status ? <div className="m3-bubble-status">{status}</div> : null}
+                {x.error && NEEDS_KEY.test(x.text) ? (
+                  <button type="button" className="m3-bubble-fix" onClick={() => setAiOpen(true)}>
+                    <span className="material-symbols-rounded" aria-hidden="true">key</span>
+                    去填写 API Key
+                  </button>
+                ) : null}
                 {!x.fresh && x.calls?.length ? (
                   <div className="m3-call-row">
                     {x.calls.map((c, j) =>
@@ -442,38 +500,53 @@ export function CopilotFallback({ layout, initialText }: { layout: 'side' | 'pag
             ),
           )
         ) : (
-          <div className="m3-chat-empty">问我课表、记账或待办，我会直接帮你操作。</div>
+          <div className="m3-chat-welcome">
+            <div className="m3-chat-hello">有什么可以帮你？</div>
+            <div className="m3-chat-context">
+              {campus?.nextCourseText && campus.nextCourseText !== '暂无课程'
+                ? `${campus.courseDayLabel ?? ''}下一节：${campus.nextCourseText}`
+                : '问我课表、记账或待办，我会直接帮你操作。'}
+            </div>
+            <div className="m3-starters">
+              {STARTERS.map((st, i) => (
+                <button
+                  key={st.text}
+                  type="button"
+                  className="m3-starter"
+                  style={{ animationDelay: `${i * 50}ms` }}
+                  disabled={busy}
+                  onClick={() => void send(st.text)}
+                >
+                  <span className="m3-starter-icon" aria-hidden="true">
+                    <span className="material-symbols-rounded">{st.icon}</span>
+                  </span>
+                  <span className="m3-starter-main">
+                    <span className="m3-starter-hint">{st.hint}</span>
+                    <span className="m3-starter-text">{st.text}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
         )}
         {/* 第一段文字到达之前，轮播工作过程 */}
         {waiting ? <ThinkingBubble message={asking} mode={mode} /> : null}
       </div>
 
-      <div className="m3-suggest">
-        {SUGGESTIONS.map((sg) => (
-          <button key={sg} type="button" className="m3-chip-btn" disabled={busy || typing} onClick={() => void send(sg)}>
-            {sg}
-          </button>
-        ))}
-        {msgs.length ? (
-          <button
-            type="button"
-            className="m3-chip-btn"
-            disabled={busy || typing}
-            onClick={() => {
-              if (!window.confirm('清空当前对话历史？其他设备会同步清空。')) return;
-              setMsgs([]);
-              try {
-                localStorage.removeItem(HISTORY_KEY);
-              } catch {
-                /* 本地存储不可用时忽略 */
-              }
-              void fetch(apiUrl('/api/ai/history'), { method: 'DELETE' }).catch(() => {});
-            }}
-          >
-            清空对话
-          </button>
-        ) : null}
-      </div>
+      {msgs.length ? (
+        <div className="m3-suggest">
+          {SUGGESTIONS.map((sg) => (
+            <button key={sg} type="button" className="m3-chip-btn" disabled={busy || typing} onClick={() => void send(sg)}>
+              {sg}
+            </button>
+          ))}
+          {layout === 'page' ? (
+            <button type="button" className="m3-chip-btn" disabled={busy || typing} onClick={clearChat}>
+              清空对话
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       <form
         className="m3-chat-input"
@@ -482,8 +555,8 @@ export function CopilotFallback({ layout, initialText }: { layout: 'side' | 'pag
           if (!typing) void send(text);
         }}
       >
-        <input className="m3-input" value={text} placeholder="问问 Copilot…" onChange={(e) => setText(e.target.value)} aria-label="输入消息" />
-        <button type="submit" className="m3-icon-btn" aria-label="发送" disabled={busy || typing}>
+        <input className="m3-chat-field" value={text} placeholder="问问 Copilot…" onChange={(e) => setText(e.target.value)} aria-label="输入消息" />
+        <button type="submit" className="m3-chat-send" aria-label="发送" disabled={busy || typing || !text.trim()}>
           <span className="material-symbols-rounded">send</span>
         </button>
       </form>

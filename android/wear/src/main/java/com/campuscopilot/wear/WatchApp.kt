@@ -71,6 +71,8 @@ fun WatchApp() {
     if (settings) {
         SettingsScreen(
             initial = client.baseUrl,
+            viaPhone = client.viaPhone,
+            onPhone = { done -> client.connectViaPhone(done) },
             onPair = {
                 settings = false
                 pairing = true

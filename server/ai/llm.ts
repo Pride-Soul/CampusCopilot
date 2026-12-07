@@ -1,26 +1,46 @@
 import OpenAI from 'openai';
+import { getAiConfig } from './config';
 
 type Msg = { role: 'system' | 'user' | 'assistant'; content: string };
 
 let client: OpenAI | null = null;
+let clientKey = '';
 const jsonUnsupported = new Set<string>(); // 某个模型报过一次 400 后，它的后续调用直接走普通模式
 
-/** 复用同一个 OpenAI 客户端；缺少配置时抛中文错误 */
+export const NOT_CONFIGURED = '还没有配置 AI：在「账号与设置 → AI 模型」里填入 API Key，或写在 .env 里';
+
+/** 复用 OpenAI 客户端；Key 或地址改了就换一个。缺少配置时抛中文错误 */
 function ensureClient(): OpenAI {
-  if (!process.env.AI_API_KEY || !process.env.AI_MODEL) {
-    throw new Error('未配置 AI_API_KEY / AI_MODEL，请先在 .env 中填写');
+  const cfg = getAiConfig();
+  if (!cfg.apiKey || !cfg.model) throw new Error(NOT_CONFIGURED);
+  const key = `${cfg.baseURL}|${cfg.apiKey}`;
+  if (!client || clientKey !== key) {
+    client = new OpenAI({ baseURL: cfg.baseURL, apiKey: cfg.apiKey, maxRetries: 1 });
+    clientKey = key;
   }
-  client ??= new OpenAI({
-    baseURL: process.env.AI_BASE_URL,
-    apiKey: process.env.AI_API_KEY,
-    maxRetries: 1,
-  });
   return client;
+}
+
+/** 拉取接口支持的模型列表（OpenAI 兼容的 GET /models），设置页用来选模型 */
+export async function listModels(cfg: { apiKey: string; baseURL: string }): Promise<string[]> {
+  const c = new OpenAI({ baseURL: cfg.baseURL, apiKey: cfg.apiKey, maxRetries: 0 });
+  const page = await c.models.list({ timeout: 15000 });
+  return page.data.map((m) => m.id).sort().slice(0, 200);
+}
+
+/** 用一份临时配置试连一次（设置页的「测试连接」） */
+export async function pingLLM(cfg: { apiKey: string; baseURL: string; model: string }): Promise<string> {
+  const c = new OpenAI({ baseURL: cfg.baseURL, apiKey: cfg.apiKey, maxRetries: 0 });
+  const res = await c.chat.completions.create(
+    { model: cfg.model, messages: [{ role: 'user', content: '只回复两个字：在的' }], max_tokens: 10, temperature: 0 },
+    { timeout: 20000 },
+  );
+  return res.choices[0]?.message?.content?.trim() || '';
 }
 
 /** JSON 模式是否启用（某个模型的接口不支持过，就对该模型永久降级） */
 function wantJson(model: string, json?: boolean): boolean {
-  return !!json && process.env.AI_JSON_MODE !== 'false' && !jsonUnsupported.has(model);
+  return !!json && getAiConfig().jsonMode && !jsonUnsupported.has(model);
 }
 
 type LLMOpts = { json?: boolean; temperature?: number; maxTokens?: number; timeoutMs?: number; model?: string };
@@ -28,7 +48,7 @@ type LLMOpts = { json?: boolean; temperature?: number; maxTokens?: number; timeo
 /** 调用 OpenAI 兼容接口（DeepSeek / 通义 / 豆包等），返回纯文本 */
 export async function callLLM(messages: Msg[], opts: LLMOpts = {}): Promise<string> {
   const c = ensureClient();
-  const model = opts.model || process.env.AI_MODEL!;
+  const model = opts.model || getAiConfig().model;
   const useJson = wantJson(model, opts.json);
   const run = (json: boolean) =>
     c.chat.completions.create(
@@ -66,7 +86,7 @@ export async function callLLM(messages: Msg[], opts: LLMOpts = {}): Promise<stri
 /** 流式调用：按增量片段产出文本，JSON 模式降级逻辑与 callLLM 一致 */
 export async function* callLLMStream(messages: Msg[], opts: LLMOpts = {}): AsyncGenerator<string> {
   const c = ensureClient();
-  const model = opts.model || process.env.AI_MODEL!;
+  const model = opts.model || getAiConfig().model;
   const useJson = wantJson(model, opts.json);
   const started = Date.now();
   let yielded = false;

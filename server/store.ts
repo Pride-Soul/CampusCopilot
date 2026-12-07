@@ -102,7 +102,7 @@ function normalizeLoaded(raw: any): AppState {
 
 function buildInitialState(previousVersion: number): AppState {
   const payload = getPluginsPayload();
-  const presetId = process.env.DEFAULT_PRESET || 'minimal-life';
+  const presetId = process.env.DEFAULT_PRESET || 'hzau-student';
   const preset = payload.presets.find((item) => item.id === presetId) || payload.presets[0];
   const pluginIds = new Set(payload.plugins.map((plugin) => plugin.id));
   const cards = preset
@@ -509,6 +509,46 @@ export function installGeneratedPlugin(def: PluginDef): PluginDef {
   broadcast('toast', activity);
   broadcast('state', getState());
   return finalDef;
+}
+
+/**
+ * 删除 AI 生成的插件：删定义文件、数据和首页卡片。内置插件只能移出首页，不能删。
+ */
+export function deleteGeneratedPlugin(id: string, source: Device = 'pc'): AppState {
+  ensureInit();
+  const def = getPlugin(id);
+  if (!def || def.type !== 'plugin') throw new Error(`插件 "${id}" 不存在`);
+  const file = path.join(GENERATED_DIR, `${id}.plugin.json`);
+  if (def.author !== 'ai' || !fs.existsSync(file)) throw new Error('内置插件不能删除，可以在首页移出');
+  fs.unlinkSync(file);
+  loadAll();
+  // 周期重置、自动化的进度标记也一起清掉
+  marks = Object.fromEntries(Object.entries(marks).filter(([key]) => !key.startsWith(`${id}#`) && !key.startsWith(`auto:${id}#`)));
+
+  const base = state!;
+  const data = { ...base.data };
+  delete data[id];
+  const activity: ActivityItem = {
+    id: randomUUID(),
+    time: timeText(new Date()),
+    kind: 'system',
+    source,
+    text: `🗑 已删除插件「${def.name}」`,
+  };
+  state = {
+    ...base,
+    data,
+    version: base.version + 1,
+    layout: { ...base.layout, cards: base.layout.cards.filter((card) => card !== id) },
+    activity: [...base.activity, activity].slice(-30),
+  };
+  save();
+
+  broadcast('plugins', getPluginsPayload());
+  broadcast('toast', activity);
+  const snapshot = getState();
+  broadcast('state', snapshot);
+  return snapshot;
 }
 
 export function syncPhoneData(input: unknown): PhoneSyncResult {

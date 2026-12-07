@@ -21,7 +21,9 @@ import kotlin.random.Random
 
 /**
  * 扫码连接：手表在本机 :8080 开一个极简 HTTP 服务。
- * 二维码内容是 http://手表IP:8080/setup?code=1234，手机扫码后在浏览器里填写电脑地址，
+ * 二维码内容是 http://手表IP:8080/setup?code=1234。
+ * - CampusCopilot 手机 App 扫码后直接 POST /pair（code + url），自动把手机已连的电脑地址发过来，返回 JSON；
+ * - 用相机/浏览器扫码则打开 /setup 网页手动填写。
  * 手表收到后先测 /api/health，成功才保存并重连。
  */
 class PairServer(
@@ -106,6 +108,22 @@ class PairServer(
             val query = parseForm(target.substringAfter('?', ""))
             val out = s.getOutputStream()
             when {
+                path == "/pair" && method == "POST" -> {
+                    val form = parseForm(body)
+                    if (form["code"] != code) {
+                        respondJson(out, 403, false, "验证码不对，请重新扫描手表上的二维码")
+                        return
+                    }
+                    _status.value = Status.Working
+                    val error = apply(form["url"].orEmpty().trim())
+                    if (error == null) {
+                        _status.value = Status.Done(currentUrl())
+                        respondJson(out, 200, true, currentUrl())
+                    } else {
+                        _status.value = Status.Failed(error)
+                        respondJson(out, 200, false, error)
+                    }
+                }
                 path == "/setup" && method == "GET" -> {
                     if (query["code"] != code) {
                         respond(out, 403, page("验证码不对", "<p>请重新扫描手表上的二维码。</p>"))
@@ -149,7 +167,7 @@ class PairServer(
         return page(
             "连接电脑",
             """
-            <p class=dim>手机、手表、电脑连同一个热点。<br>填电脑后端地址（端口 3001）。</p>
+            <p class=dim>手机、手表、电脑连同一个热点。<br>填电脑上 CampusCopilot 的地址（网页端口 5173 或后端端口）。</p>
             $err
             <form method=post action="/setup">
               <input type=hidden name=code value="$code">
@@ -157,7 +175,7 @@ class PairServer(
                 inputmode=url autocapitalize=off autocorrect=off spellcheck=false>
               <button type=submit>测试并保存</button>
             </form>
-            <p class=dim>电脑 IP 可在电脑上打开 localhost:3001/api/lan 查看。</p>
+            <p class=dim>用 CampusCopilot 手机 App 扫这个二维码可以自动填好。</p>
             """.trimIndent(),
         )
     }
@@ -184,6 +202,20 @@ class PairServer(
           b{color:#7ddbb5;word-break:break-all}
         </style></head><body><main><h1>${esc(title)}</h1>$content</main></body></html>
     """.trimIndent()
+
+    /** /pair 的 JSON 结果：ok=true 时 message 是保存的地址，否则是中文错误 */
+    private fun respondJson(out: OutputStream, code: Int, ok: Boolean, message: String) {
+        val json = org.json.JSONObject().put("ok", ok).put(if (ok) "url" else "error", message).toString()
+        val bytes = json.toByteArray(Charsets.UTF_8)
+        val head = "HTTP/1.1 $code ${if (code == 200) "OK" else "Forbidden"}\r\n" +
+            "Content-Type: application/json; charset=utf-8\r\n" +
+            "Content-Length: ${bytes.size}\r\n" +
+            "Cache-Control: no-store\r\n" +
+            "Connection: close\r\n\r\n"
+        out.write(head.toByteArray(Charsets.UTF_8))
+        out.write(bytes)
+        out.flush()
+    }
 
     private fun respond(out: OutputStream, code: Int, html: String) {
         val bytes = html.toByteArray(Charsets.UTF_8)
